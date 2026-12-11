@@ -183,8 +183,8 @@
     "title": "Weather Alert",
     "subtitle": "Custom snow & rain threshold alerts without the noise.",
     "pills": ["SNOW & RAIN", "4 APIS", "OPEN SOURCE"],
-    "slot": "tablet_list",
-    "crop_mode": "tablet"
+    "slots": ["phone_configure", "phone_list", "phone_details"],
+    "crop_mode": "phone"
   },
   "readme_banner": {
     "output_path_dark": "resources/banner-art/readme-banner-dark.png",

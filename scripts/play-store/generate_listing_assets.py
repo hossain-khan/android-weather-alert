@@ -451,10 +451,20 @@ def build_feature_graphic_html(
     font_face_css: str,
     icon_uri: str,
     screenshot_uri: str,
+    phone_uris: list[str] | None = None,
 ) -> str:
     theme = themes[fg_cfg.get("theme", "dark")]
     css = base_css(theme, brand, font_face_css, 1024, 500)
     pills_html = "".join(f'<span class="fg-pill">{html.escape(p)}</span>' for p in fg_cfg.get("pills", []))
+    if phone_uris and len(phone_uris) == 3:
+        devices_html = f"""
+    <div class="phones-fan">
+      <div class="phone-frame phone-left"><img src="{phone_uris[0]}" alt="" /></div>
+      <div class="phone-frame phone-right"><img src="{phone_uris[2]}" alt="" /></div>
+      <div class="phone-frame phone-center"><img src="{phone_uris[1]}" alt="" /></div>
+    </div>"""
+    else:
+        devices_html = f'<div class="device"><img src="{screenshot_uri}" alt="" /></div>'
     return f"""<!doctype html>
 <html>
 <head><meta charset="utf-8">{head_links}<style>
@@ -470,7 +480,7 @@ def build_feature_graphic_html(
   pointer-events: none;
 }}
 /* Keep brand logo, title, slogan & pills strictly inside Google Play's 15% safe zone (x>=154, y=76..424) */
-.left {{ position: absolute; left: 152px; top: 50%; transform: translateY(-50%); width: 368px; z-index: 4; }}
+.left {{ position: absolute; left: 152px; top: 50%; transform: translateY(-50%); width: 368px; z-index: 5; }}
 .brand {{ display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }}
 .app-icon {{ width: 52px; height: 52px; border-radius: 13px; box-shadow: 0 8px 18px rgba(0,0,0,0.38); }}
 .eyebrow {{ font-size: 11px; padding: 5px 12px; gap: 6px; letter-spacing: 0.1em; }}
@@ -483,7 +493,7 @@ def build_feature_graphic_html(
   border: 1px solid rgba(255,255,255,0.20); color: {theme['ink']};
   font-size: 12.5px; font-weight: 520; letter-spacing: 0.06em;
 }}
-/* Large angled device with focal content inside the safe zone and natural right-edge bleed */
+/* Single tablet device fallback */
 .device {{
   position: absolute; left: 540px; top: 64px; width: 540px; padding: 13px;
   border-radius: 24px; background: linear-gradient(145deg, #2E2A26 0%, #191715 100%);
@@ -492,6 +502,29 @@ def build_feature_graphic_html(
   transform: rotate(-4deg); z-index: 3;
 }}
 .device img {{ display: block; width: 100%; border-radius: 12px; }}
+/* 3 overlapping phones: center phone on top, left/right phones leaning outward behind */
+.phones-fan {{ position: absolute; inset: 0; pointer-events: none; }}
+.phone-frame {{
+  position: absolute; padding: 7px; border-radius: 24px;
+  background: linear-gradient(145deg, #2E2A26 0%, #191715 100%);
+  border: 1.5px solid rgba(255,255,255,0.22);
+}}
+.phone-frame img {{ display: block; width: 100%; border-radius: 18px; }}
+.phone-left {{
+  left: 542px; top: 96px; width: 176px; z-index: 2;
+  transform: rotate(-10deg);
+  box-shadow: 0 20px 44px rgba(0,0,0,0.48), 0 8px 18px rgba(0,0,0,0.34);
+}}
+.phone-right {{
+  left: 792px; top: 96px; width: 176px; z-index: 2;
+  transform: rotate(10deg);
+  box-shadow: 0 20px 44px rgba(0,0,0,0.48), 0 8px 18px rgba(0,0,0,0.34);
+}}
+.phone-center {{
+  left: 659px; top: 44px; width: 194px; z-index: 4;
+  transform: rotate(0deg);
+  box-shadow: 0 32px 72px rgba(0,0,0,0.68), 0 12px 28px rgba(0,0,0,0.52);
+}}
 </style></head>
 <body>
   <div class="grain"></div>
@@ -506,7 +539,7 @@ def build_feature_graphic_html(
       <p class="subtitle">{html.escape(fg_cfg['subtitle'])}</p>
       <div class="pills">{pills_html}</div>
     </div>
-    <div class="device"><img src="{screenshot_uri}" alt="" /></div>
+    {devices_html}
   </div>
 </body>
 </html>
@@ -743,9 +776,12 @@ def main() -> None:
         if "feature_graphic" in cfg:
             fg = cfg["feature_graphic"]
             fg_png = out_dir / "feature-graphic.png"
+            fg_crop = fg.get("crop_mode", "phone" if "slots" in fg else "tablet_fullscreen")
+            phone_uris = [get_uri(s, fg_crop) for s in fg["slots"]] if "slots" in fg else None
+            primary_uri = phone_uris[1] if phone_uris else get_uri(fg["slot"], fg_crop)
             fg_html = build_feature_graphic_html(
                 fg, themes, brand, head_links, font_face_css, icon_uri,
-                get_uri(fg["slot"], fg.get("crop_mode", "tablet_fullscreen")),
+                primary_uri, phone_uris=phone_uris,
             )
             render_html_to_png(chrome_bin, fg_html, 1024, 500, fg_png, tmp_dir, scale=2)
             print(f"  ✓ {fg_png}")
