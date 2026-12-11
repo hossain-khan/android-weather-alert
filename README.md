@@ -3,7 +3,11 @@
 # Android - Weather Alert
 A simple app to alert you about specific weather condition based on your configured threshold.
 
-![](resources/banner-art/app-screenshot-array.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="resources/banner-art/readme-banner-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="resources/banner-art/readme-banner-light.png">
+  <img alt="Weather Alert — Custom snow and rain threshold alerts" src="resources/banner-art/readme-banner-light.png">
+</picture>
 
 > [!NOTE]  
 > _The app has been co-created with the help of GitHub Copilot, ChatGPT and Google Gemini._ 🤖

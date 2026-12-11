@@ -1,0 +1,201 @@
+{
+  "version": "v2.19",
+  "app_name": "Weather Alert",
+  "app_icon": "resources/IconKitchen-Output/android/play_store_512.png",
+  "output_dir": "resources/google-play/generated/v2.19",
+  "brand": {
+    "accent": "#4382FF",
+    "font_family": "Fira Code",
+    "font_woff2": "",
+    "google_fonts_css": "https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&display=swap",
+    "enable_grain": true
+  },
+  "themes": {
+    "dark": {
+      "bg": "#130D3A",
+      "bg_accent": "radial-gradient(circle at 80% 18%, rgba(67, 130, 255, 0.26), transparent 56%)",
+      "ink": "#F4F6FC",
+      "ink_sub": "rgba(244, 246, 252, 0.78)",
+      "eyebrow_bg": "rgba(153, 234, 255, 0.14)",
+      "eyebrow_ink": "#99EAFF",
+      "eyebrow_border": "rgba(153, 234, 255, 0.34)",
+      "grain_opacity": "0.045",
+      "bezel_shadow": "0 40px 90px rgba(0, 0, 0, 0.58), 0 12px 28px rgba(0, 0, 0, 0.42)"
+    },
+    "light": {
+      "bg": "#F4F6FB",
+      "bg_accent": "radial-gradient(circle at 85% 12%, rgba(67, 130, 255, 0.10), transparent 50%)",
+      "ink": "#121E3D",
+      "ink_sub": "rgba(18, 30, 61, 0.74)",
+      "eyebrow_bg": "rgba(67, 130, 255, 0.12)",
+      "eyebrow_ink": "#2546A6",
+      "eyebrow_border": "rgba(67, 130, 255, 0.30)",
+      "grain_opacity": "0.035",
+      "bezel_shadow": "0 36px 80px rgba(18, 30, 61, 0.22), 0 10px 24px rgba(18, 30, 61, 0.12)"
+    },
+    "accent_1": {
+      "bg": "#CDEEF9",
+      "bg_accent": "radial-gradient(circle at 18% 12%, rgba(255, 255, 255, 0.36), transparent 52%)",
+      "ink": "#121E3D",
+      "ink_sub": "rgba(18, 30, 61, 0.78)",
+      "eyebrow_bg": "rgba(18, 30, 61, 0.09)",
+      "eyebrow_ink": "#121E3D",
+      "eyebrow_border": "rgba(18, 30, 61, 0.18)",
+      "grain_opacity": "0.035",
+      "bezel_shadow": "0 36px 80px rgba(18, 30, 61, 0.24), 0 10px 24px rgba(18, 30, 61, 0.14)"
+    },
+    "accent_2": {
+      "bg": "#CFDDF5",
+      "bg_accent": "radial-gradient(circle at 80% 10%, rgba(255, 255, 255, 0.36), transparent 50%)",
+      "ink": "#121E3D",
+      "ink_sub": "rgba(18, 30, 61, 0.78)",
+      "eyebrow_bg": "rgba(18, 30, 61, 0.09)",
+      "eyebrow_ink": "#121E3D",
+      "eyebrow_border": "rgba(18, 30, 61, 0.18)",
+      "grain_opacity": "0.035",
+      "bezel_shadow": "0 36px 80px rgba(18, 30, 61, 0.24), 0 10px 24px rgba(18, 30, 61, 0.14)"
+    },
+    "accent_3": {
+      "bg": "#EED8DC",
+      "bg_accent": "radial-gradient(circle at 20% 10%, rgba(255, 255, 255, 0.30), transparent 50%)",
+      "ink": "#121E3D",
+      "ink_sub": "rgba(18, 30, 61, 0.78)",
+      "eyebrow_bg": "rgba(18, 30, 61, 0.09)",
+      "eyebrow_ink": "#121E3D",
+      "eyebrow_border": "rgba(18, 30, 61, 0.18)",
+      "grain_opacity": "0.035",
+      "bezel_shadow": "0 36px 80px rgba(18, 30, 61, 0.24), 0 10px 24px rgba(18, 30, 61, 0.14)"
+    }
+  },
+  "crop": {
+    "phone": { "top": 0.045, "bottom": 0.020 },
+    "tablet": { "top": 0.032, "bottom": 0.024 },
+    "tablet_fullscreen": { "top": 0.0, "bottom": 0.0 }
+  },
+  "screenshots": {
+    "phone_list": "resources/google-play/screenshots/2026-12-10-v2.19/phone/01_alert_list.png",
+    "phone_details": "resources/google-play/screenshots/2026-12-10-v2.19/phone/02_alert_details.png",
+    "phone_configure": "resources/google-play/screenshots/2026-12-10-v2.19/phone/03_configure_alert.png",
+    "phone_settings": "resources/google-play/screenshots/2026-12-10-v2.19/phone/04_user_settings.png",
+    "phone_history": "resources/google-play/screenshots/2026-12-10-v2.19/phone/05_alert_history.png",
+    "tablet_list": "resources/google-play/screenshots/2026-12-10-v2.19/tablet/01_alert_list.png",
+    "tablet_details": "resources/google-play/screenshots/2026-12-10-v2.19/tablet/02_alert_details.png",
+    "tablet_configure": "resources/google-play/screenshots/2026-12-10-v2.19/tablet/03_configure_alert.png",
+    "tablet_settings": "resources/google-play/screenshots/2026-12-10-v2.19/tablet/04_user_settings.png",
+    "tablet_history": "resources/google-play/screenshots/2026-12-10-v2.19/tablet/05_alert_history.png"
+  },
+  "phone_hero": {
+    "layout": "phone_panoramic",
+    "theme": "dark",
+    "eyebrow": "WEATHER ALERT",
+    "headline": "Alerts when weather matters.",
+    "subtitle": "Custom snow & rain thresholds without forecast clutter.",
+    "right_eyebrow": "SET IT & FORGET IT",
+    "right_headline": "Timely alerts, zero noise.",
+    "right_subtitle": "Track active thresholds, 24h totals, and prep notes.",
+    "pills": ["SNOW & RAIN", "4 WEATHER APIS", "NO ADS"],
+    "primary_slot": "phone_list",
+    "secondary_slot": "phone_details"
+  },
+  "phone_slides": [
+    {
+      "filename": "03_alert_details.png",
+      "theme": "light",
+      "eyebrow": "24H FORECAST",
+      "headline": "24-hour forecast at a glance.",
+      "subtitle": "Hourly breakdown, threshold check, and reminder notes.",
+      "slot": "phone_details"
+    },
+    {
+      "filename": "04_configure_alert.png",
+      "theme": "accent_1",
+      "eyebrow": "CUSTOM THRESHOLDS",
+      "headline": "Set your snow or rain rule.",
+      "subtitle": "Pick any city, threshold slider, and markdown checklist.",
+      "slot": "phone_configure"
+    },
+    {
+      "filename": "05_user_settings.png",
+      "theme": "accent_2",
+      "eyebrow": "FLEXIBLE SOURCES",
+      "headline": "Pick your weather source.",
+      "subtitle": "OpenWeather, Tomorrow.io, Open-Meteo, or WeatherAPI.",
+      "slot": "phone_settings"
+    },
+    {
+      "filename": "06_alert_history.png",
+      "theme": "accent_3",
+      "eyebrow": "ALERT HISTORY",
+      "headline": "Review past triggered alerts.",
+      "subtitle": "Track previous snow and rain events with CSV export.",
+      "slot": "phone_history"
+    }
+  ],
+  "tablet_slides": [
+    {
+      "filename": "01_tablet_alert_list.png",
+      "theme": "dark",
+      "eyebrow": "WEATHER ALERT",
+      "headline": "Alerts when weather matters.",
+      "subtitle": "Custom snow & rain thresholds in a clean tile layout.",
+      "slot": "tablet_list",
+      "crop_mode": "tablet"
+    },
+    {
+      "filename": "02_tablet_alert_details.png",
+      "theme": "light",
+      "eyebrow": "24H FORECAST",
+      "headline": "24-hour forecast at a glance.",
+      "subtitle": "Hourly precipitation chart alongside your prep notes.",
+      "slot": "tablet_details",
+      "crop_mode": "tablet"
+    },
+    {
+      "filename": "03_tablet_configure_alert.png",
+      "theme": "accent_1",
+      "eyebrow": "CUSTOM THRESHOLDS",
+      "headline": "Set your snow or rain rule.",
+      "subtitle": "Choose any city, threshold, and markdown reminder.",
+      "slot": "tablet_configure",
+      "crop_mode": "tablet"
+    },
+    {
+      "filename": "04_tablet_user_settings.png",
+      "theme": "accent_2",
+      "eyebrow": "FLEXIBLE SOURCES",
+      "headline": "Pick your weather source.",
+      "subtitle": "6h, 12h, or 18h checks across 4 weather APIs.",
+      "slot": "tablet_settings",
+      "crop_mode": "tablet"
+    },
+    {
+      "filename": "05_tablet_alert_history.png",
+      "theme": "accent_3",
+      "eyebrow": "ALERT HISTORY",
+      "headline": "Review past triggered alerts.",
+      "subtitle": "Inspect historical events anytime on large screens.",
+      "slot": "tablet_history",
+      "crop_mode": "tablet"
+    }
+  ],
+  "feature_graphic": {
+    "eyebrow": "ANDROID · MATERIAL 3",
+    "title": "Weather Alert",
+    "subtitle": "Custom snow & rain threshold alerts without the noise.",
+    "pills": ["SNOW & RAIN", "4 APIS", "OPEN SOURCE"],
+    "slot": "tablet_list",
+    "crop_mode": "tablet"
+  },
+  "readme_banner": {
+    "output_path_dark": "resources/banner-art/readme-banner-dark.png",
+    "output_path_light": "resources/banner-art/readme-banner-light.png",
+    "eyebrow": "ANDROID · COMPOSE · CIRCUIT",
+    "title": "Weather Alert",
+    "subtitle": "Set it and forget it — custom snow & rain threshold alerts.",
+    "pills": ["SNOW & RAIN", "4 WEATHER APIS", "OPEN SOURCE"],
+    "primary_slot": "tablet_list",
+    "secondary_slot": "tablet_details",
+    "phone_slot": "phone_list",
+    "tablet_crop_mode": "tablet"
+  }
+}
