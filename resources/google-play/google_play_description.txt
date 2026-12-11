@@ -1,0 +1,50 @@
+================================================================================
+GOOGLE PLAY STORE LISTING — WEATHER ALERT (v2.19)
+================================================================================
+
+APP TITLE (max 30 chars):
+Weather Alert: Snow & Rain
+
+SHORT DESCRIPTION (max 80 chars):
+Custom snow & rain threshold alerts from 4 weather APIs—zero forecast clutter.
+
+--------------------------------------------------------------------------------
+FULL DESCRIPTION (max 4,000 chars):
+--------------------------------------------------------------------------------
+Set it and forget it — get alerted only when snow or rain meets your threshold.
+No ads, no bloated radar maps, just timely alerts so you can prepare ahead.
+
+Weather Alert is built for one job: notifying you when forecasted snowfall or rainfall crosses the exact millimeter threshold you care about—whether that means charging your snow blower, parking your car in the garage, or grabbing an umbrella.
+
+BEFORE YOU INSTALL (DATA SOURCES & API KEYS)
+• Open-Meteo works out of the box with no API key required.
+• You can also choose OpenWeatherMap, Tomorrow.io, or WeatherAPI and optionally add your own free personal API key in Settings.
+
+KEY FEATURES
+• Custom Snow & Rain Thresholds: Pick any city worldwide, choose Snowfall or Rainfall, and set your exact trigger threshold in millimeters.
+• 24-Hour Forecast Breakdown: Tap any alert card to inspect an hourly precipitation bar chart, next-24h total, and tomorrow's outlook.
+• Actionable Reminder Notes: Attach markdown checklists (e.g., * Charge snow blower, * Park car inside) that appear right inside your alert notification.
+• 4 Trusted Weather Sources: Switch anytime between Open-Meteo, OpenWeatherMap, Tomorrow.io, and WeatherAPI.
+• Flexible Check Frequency: Schedule background weather checks every 6, 12, or 18 hours.
+• Smart Notification Snooze: Silence a triggered alert for 1 day or 1 week directly from the notification without deleting it.
+• Alert History & Export: Review past triggered snow and rain alerts and export your history.
+• Minimalist & Accessible: Clean Material 3 tile interface with full TalkBack screen reader support and adaptive edge-to-edge layout.
+
+WHY WEATHER ALERT?
+Most weather apps overwhelm you with hourly trivia and ads. Weather Alert stays quiet until your conditions are met—lightweight, open-source, and focused on action.
+
+OPEN SOURCE & SUPPORT
+• Source Code & Issue Tracker: https://github.com/hossain-khan/android-weather-alert
+• Privacy & Accessibility Docs included in the repository.
+
+--------------------------------------------------------------------------------
+WHAT'S NEW (v2.19 — max 500 chars):
+--------------------------------------------------------------------------------
+• Updated libraries and dependencies to the latest versions
+• Full Android 17 (API 37) compatibility and adaptive edge-to-edge layout across all screens
+• Minor bug fixes and background worker stability improvements
+
+--------------------------------------------------------------------------------
+STORE TAGS / KEYWORDS:
+--------------------------------------------------------------------------------
+Weather, Snow Alert, Rain Alert, Precipitation Tracker, Minimalist Weather, Open Source
