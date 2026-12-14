@@ -1,5 +1,7 @@
 # JetBrains Junie GitHub Automation
 
+> **Disabled (2026-12-14).** Both workflows are `workflow_dispatch`-only and no longer run on PRs, issues, or comments. Restore the original triggers once the Junie/OpenRouter credentials are configured. The setup notes below remain for re-enabling.
+
 This document outlines the setup, architecture, and usage of the [JetBrains Junie GitHub Action](https://github.com/JetBrains/junie-github-action) in this repository.
 
 ## Overview

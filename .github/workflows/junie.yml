@@ -2,21 +2,19 @@
 # Source Action: https://github.com/JetBrains/junie-github-action
 # Documentation: docs/JUNIE_AUTOMATION.md
 #
+# DISABLED: automatic issue/PR triggers were removed because the Junie
+# credentials are not configured. Re-enable by restoring the original
+# triggers from git history once the required secrets are available.
+#
 # Listens for '@junie-agent' mentions in issues, PR comments, and PR reviews.
 # Authenticated via OpenRouter BYOK (requires secrets.OPENROUTER_API_KEY).
 # Model configured via secrets.OPENROUTER_MODEL_NAME (must be without provider prefix, e.g. 'claude-sonnet-5-5').
 
 name: Junie Interactive Agent
 
+# Manual dispatch only: no issue/PR events until automation is re-enabled.
 on:
-  issue_comment:
-    types: [created]
-  pull_request_review_comment:
-    types: [created]
-  issues:
-    types: [opened, assigned]
-  pull_request_review:
-    types: [submitted]
+  workflow_dispatch:
 
 jobs:
   junie:
