@@ -3,7 +3,8 @@
 # Documentation: docs/JUNIE_AUTOMATION.md
 #
 # DISABLED: automatic issue/PR triggers were removed because the Junie
-# credentials are not configured. Re-enable by restoring the original
+# credentials are not configured. The workflow is also disabled in GitHub
+# Actions. Re-enable the workflow in the Actions UI and restore the original
 # triggers from git history once the required secrets are available.
 #
 # Listens for '@junie-agent' mentions in issues, PR comments, and PR reviews.
