@@ -2,16 +2,20 @@
 # Source Action: https://github.com/JetBrains/junie-github-action
 # Documentation: docs/JUNIE_AUTOMATION.md
 #
+# DISABLED: automatic PR triggers were removed because the Junie credentials
+# are not configured. The workflow is also disabled in GitHub Actions.
+# Re-enable the workflow in the Actions UI and restore the original triggers
+# from git history once the required secrets are available.
+#
 # Automatically runs structured code review on non-draft PRs targeting 'main'.
 # Authenticated via OpenRouter BYOK (requires secrets.OPENROUTER_API_KEY).
 # Model configured via secrets.OPENROUTER_MODEL_NAME (must be without provider prefix, e.g. 'claude-sonnet-5-5').
 
 name: Junie Code Review
 
+# Manual dispatch only: no pull_request events until automation is re-enabled.
 on:
-  pull_request:
-    types: [opened, synchronize, ready_for_review]
-    branches: [ "main" ]
+  workflow_dispatch:
 
 jobs:
   review:

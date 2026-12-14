@@ -85,7 +85,7 @@ For developers and QA engineers, the app includes a comprehensive **Developer Po
 
 ## AI Automation 🤖
 
-This repository uses [JetBrains Junie](https://github.com/JetBrains/junie-github-action) powered by OpenRouter for automated PR code reviews and interactive issue/PR assistance. See [`docs/JUNIE_AUTOMATION.md`](docs/JUNIE_AUTOMATION.md) for full setup and usage details.
+Junie automation is currently **disabled**. Both workflows are disabled in GitHub Actions and their files are manual-dispatch only; they do not run on PRs, issues, or comments until the required credentials are configured and the workflows are re-enabled. See [`docs/JUNIE_AUTOMATION.md`](docs/JUNIE_AUTOMATION.md) for setup and re-enable instructions.
 
 ## Tech Stack 📱
 Simple application generated from Android App template that uses:
