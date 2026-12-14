@@ -121,6 +121,13 @@ android {
         }
     }
 
+    sourceSets {
+        getByName("test") {
+            // Expose exported Room schemas to JVM migration tests.
+            resources.srcDir("$projectDir/schemas")
+        }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
