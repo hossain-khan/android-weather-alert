@@ -33,6 +33,8 @@ class TestWorkerFactory(
                     weatherRepository = weatherRepository,
                     analytics = analytics,
                     preferencesManager = preferencesManager,
+                    // Tests should not wait 2 seconds between cities.
+                    interAlertDelayMillis = 0L,
                 )
             }
 

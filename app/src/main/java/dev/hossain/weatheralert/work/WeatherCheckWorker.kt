@@ -7,6 +7,7 @@ import com.slack.eithernet.ApiResult
 import com.slack.eithernet.exceptionOrNull
 import dev.hossain.weatheralert.data.PreferencesManager
 import dev.hossain.weatheralert.data.WeatherRepository
+import dev.hossain.weatheralert.datamodel.AppForecastData
 import dev.hossain.weatheralert.datamodel.WeatherAlertCategory
 import dev.hossain.weatheralert.datamodel.WeatherForecastService
 import dev.hossain.weatheralert.db.AlertDao
@@ -15,6 +16,7 @@ import dev.hossain.weatheralert.db.AlertHistoryDao
 import dev.hossain.weatheralert.db.UserCityAlert
 import dev.hossain.weatheralert.notification.triggerNotification
 import dev.hossain.weatheralert.util.Analytics
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import timber.log.Timber
@@ -23,10 +25,24 @@ import timber.log.Timber
  * Worker to check weather forecast and trigger notification if thresholds are exceeded.
  * Snoozed alerts are skipped during the weather check.
  *
+ * **Failure handling:** every alert is evaluated independently. A provider error for one city
+ * must not skip the remaining cities, and a failed run must never cancel the periodic schedule.
+ * The outcome is aggregated:
+ *
+ * - at least one alert checked successfully → [androidx.work.ListenableWorker.Result.success]
+ *   (partial failures are logged);
+ * - every alert failed with a retryable error (HTTP, network, unknown, or an unexpected
+ *   exception) → [androidx.work.ListenableWorker.Result.retry];
+ * - every alert failed with a non-retryable error (4xx/API) → success, because retrying the
+ *   same request cannot help and `Result.failure()` permanently disables periodic work.
+ *
  * See additional details on Worker class:
  * - https://developer.android.com/topic/libraries/architecture/workmanager
  * - https://developer.android.com/reference/kotlin/androidx/work/CoroutineWorker
  * - https://developer.android.com/reference/kotlin/androidx/work/WorkManager
+ *
+ * @param interAlertDelayMillis Spacing between provider requests to avoid rate limiting.
+ *   Overridable so tests do not have to wait; production uses [INTER_ALERT_DELAY_MILLIS].
  */
 class WeatherCheckWorker
     constructor(
@@ -37,6 +53,7 @@ class WeatherCheckWorker
         private val weatherRepository: WeatherRepository,
         private val analytics: Analytics,
         private val preferencesManager: PreferencesManager,
+        private val interAlertDelayMillis: Long = INTER_ALERT_DELAY_MILLIS,
     ) : CoroutineWorker(context, params) {
         override suspend fun doWork(): Result {
             val allAlerts: List<UserCityAlert> = alertDao.getAllAlertsWithCities()
@@ -45,6 +62,8 @@ class WeatherCheckWorker
             val snoozedCount = allAlerts.size - userConfiguredAlerts.size
 
             val updateIntervalHours = preferencesManager.preferredUpdateInterval.first()
+            // Used only for analytics when an alert has no cached forecast yet (first check).
+            val activeWeatherService = preferencesManager.preferredWeatherForecastService.first()
             Timber.tag(WORKER_LOG_TAG).d(
                 "WeatherCheckWorker: Checking weather forecast " +
                     "for %s alerts (%s snoozed). Updates every %s hours.",
@@ -60,9 +79,82 @@ class WeatherCheckWorker
 
             logWorkerStarted(updateIntervalHours, userConfiguredAlerts)
 
-            userConfiguredAlerts.forEach { configuredAlert ->
-                // Fetch forecast
-                val forecastApiResult =
+            var successCount = 0
+            var retryableFailureCount = 0
+            var nonRetryableFailureCount = 0
+
+            userConfiguredAlerts.forEachIndexed { index, configuredAlert ->
+                when (checkAlert(configuredAlert, activeWeatherService)) {
+                    AlertCheckOutcome.SUCCESS -> successCount++
+                    AlertCheckOutcome.RETRYABLE_FAILURE -> retryableFailureCount++
+                    AlertCheckOutcome.NON_RETRYABLE_FAILURE -> nonRetryableFailureCount++
+                }
+
+                // Space out provider requests, but don't delay after the last alert.
+                if (index < userConfiguredAlerts.lastIndex && interAlertDelayMillis > 0) {
+                    delay(interAlertDelayMillis)
+                }
+            }
+
+            Timber.tag(WORKER_LOG_TAG).d(
+                "WeatherCheckWorker finished: %s succeeded, %s retryable failures, %s non-retryable failures.",
+                successCount,
+                retryableFailureCount,
+                nonRetryableFailureCount,
+            )
+
+            // Save the timestamp when at least one alert was checked successfully.
+            if (successCount > 0) {
+                preferencesManager.saveLastWeatherCheckTime(System.currentTimeMillis())
+            }
+
+            if (successCount == userConfiguredAlerts.size) {
+                logWorkerCompleted()
+            }
+
+            return when {
+                // Partial success: retrying would re-check (and re-notify) the alerts that
+                // already succeeded, so let the next periodic run handle the failures.
+                successCount > 0 -> {
+                    Result.success()
+                }
+
+                // Nothing succeeded, but the failures are transient: ask WorkManager for a retry.
+                retryableFailureCount > 0 -> {
+                    Result.retry()
+                }
+
+                // Only non-retryable failures (e.g. 4xx/API): retrying cannot help, and
+                // Result.failure() would permanently stop the periodic schedule.
+                else -> {
+                    Result.success()
+                }
+            }
+        }
+
+        /**
+         * Checks a single alert and returns what happened. Never throws for provider errors so
+         * that one bad city cannot abort the whole run.
+         */
+        private suspend fun checkAlert(
+            configuredAlert: UserCityAlert,
+            activeWeatherService: WeatherForecastService,
+        ): AlertCheckOutcome {
+            val cachedForecastService = configuredAlert.latestCityForecast()?.forecastSourceService
+            val alertWeatherService = cachedForecastService ?: activeWeatherService
+            if (cachedForecastService == null) {
+                // Newly created/restored alerts may not have a cached forecast yet; the fetch
+                // below creates it. This used to throw via requireNotNull().
+                Timber.tag(WORKER_LOG_TAG).w(
+                    "No cached forecast for alert %s (city: %s). Checking with %s.",
+                    configuredAlert.alert.id,
+                    configuredAlert.city.cityName,
+                    alertWeatherService,
+                )
+            }
+
+            val forecastApiResult: ApiResult<AppForecastData, Unit>? =
+                try {
                     weatherRepository.getDailyForecast(
                         alertId = configuredAlert.alert.id,
                         cityId = configuredAlert.city.id,
@@ -70,150 +162,124 @@ class WeatherCheckWorker
                         longitude = configuredAlert.city.lng,
                         skipCache = true,
                     )
-                val alertWeatherService =
-                    requireNotNull(
-                        configuredAlert.latestCityForecast()?.forecastSourceService,
-                    ) { "The city forecast must be there when refresh is happening." }
-
-                when (forecastApiResult) {
-                    is ApiResult.Success -> {
-                        // Prefer the next-24h cumulative forecast; fall back to tomorrow's
-                        // forecast when the next 24 hours are dry for that precipitation type.
-                        // Both values are canonical millimetres (see AppForecastData).
-                        val snowTomorrow =
-                            when {
-                                forecastApiResult.value.snow.dailyCumulativeSnow > 0.0 -> {
-                                    forecastApiResult.value.snow.dailyCumulativeSnow
-                                }
-
-                                else -> {
-                                    forecastApiResult.value.snow.nextDaySnow
-                                }
-                            }
-                        val rainTomorrow =
-                            when {
-                                forecastApiResult.value.rain.dailyCumulativeRain > 0.0 -> {
-                                    forecastApiResult.value.rain.dailyCumulativeRain
-                                }
-
-                                else -> {
-                                    forecastApiResult.value.rain.nextDayRain
-                                }
-                            }
-
-                        Timber.tag(WORKER_LOG_TAG).d("${configuredAlert.city.cityName} Forecast: Snow: $snowTomorrow, Rain: $rainTomorrow")
-
-                        when (configuredAlert.alert.alertCategory) {
-                            WeatherAlertCategory.SNOW_FALL -> {
-                                if (snowTomorrow > configuredAlert.alert.threshold) {
-                                    triggerNotification(
-                                        context = context,
-                                        userAlertId = configuredAlert.alert.id,
-                                        notificationTag = configuredAlert.toNotificationTag(),
-                                        alertCategory = configuredAlert.alert.alertCategory,
-                                        currentValue = snowTomorrow,
-                                        thresholdValue = configuredAlert.alert.threshold,
-                                        cityName = configuredAlert.city.city,
-                                        reminderNotes = configuredAlert.alert.notes,
-                                    )
-
-                                    // Log alert history
-                                    try {
-                                        alertHistoryDao.insert(
-                                            AlertHistory(
-                                                alertId = configuredAlert.alert.id,
-                                                triggeredAt = System.currentTimeMillis(),
-                                                weatherValue = snowTomorrow,
-                                                thresholdValue = configuredAlert.alert.threshold,
-                                                cityName = configuredAlert.city.city,
-                                                alertCategory = WeatherAlertCategory.SNOW_FALL,
-                                            ),
-                                        )
-                                    } catch (e: Exception) {
-                                        Timber.tag(WORKER_LOG_TAG).e(e, "Failed to log alert history for alert ${configuredAlert.alert.id}")
-                                        // Continue processing - don't fail the worker just because history logging failed
-                                    }
-                                }
-                            }
-
-                            WeatherAlertCategory.RAIN_FALL -> {
-                                if (rainTomorrow > configuredAlert.alert.threshold) {
-                                    triggerNotification(
-                                        context = context,
-                                        userAlertId = configuredAlert.alert.id,
-                                        notificationTag = configuredAlert.toNotificationTag(),
-                                        alertCategory = configuredAlert.alert.alertCategory,
-                                        currentValue = rainTomorrow,
-                                        thresholdValue = configuredAlert.alert.threshold,
-                                        cityName = configuredAlert.city.city,
-                                        reminderNotes = configuredAlert.alert.notes,
-                                    )
-
-                                    // Log alert history
-                                    try {
-                                        alertHistoryDao.insert(
-                                            AlertHistory(
-                                                alertId = configuredAlert.alert.id,
-                                                triggeredAt = System.currentTimeMillis(),
-                                                weatherValue = rainTomorrow,
-                                                thresholdValue = configuredAlert.alert.threshold,
-                                                cityName = configuredAlert.city.city,
-                                                alertCategory = WeatherAlertCategory.RAIN_FALL,
-                                            ),
-                                        )
-                                    } catch (e: Exception) {
-                                        Timber.tag(WORKER_LOG_TAG).e(e, "Failed to log alert history for alert ${configuredAlert.alert.id}")
-                                        // Continue processing - don't fail the worker just because history logging failed
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    is ApiResult.Failure.HttpFailure -> {
-                        logWorkerFailed(alertWeatherService, forecastApiResult.code.toLong())
-                        Timber.tag(WORKER_LOG_TAG).e(
-                            forecastApiResult.exceptionOrNull(),
-                            "HttpFailure: Failed to fetch forecast for city: ${configuredAlert.city.cityName} using $alertWeatherService.",
-                        )
-                        return Result.retry()
-                    }
-
-                    is ApiResult.Failure.ApiFailure -> {
-                        Timber.tag(WORKER_LOG_TAG).e(
-                            forecastApiResult.exceptionOrNull(),
-                            "ApiFailure: Failed to fetch forecast for city: ${configuredAlert.city.cityName} using $alertWeatherService.",
-                        )
-                        return Result.failure()
-                    }
-
-                    is ApiResult.Failure.NetworkFailure -> {
-                        Timber.tag(WORKER_LOG_TAG).e(
-                            forecastApiResult.exceptionOrNull(),
-                            "NetworkFailure: Failed to fetch forecast for city: ${configuredAlert.city.cityName} using $alertWeatherService.",
-                        )
-                        return Result.retry()
-                    }
-
-                    is ApiResult.Failure.UnknownFailure -> {
-                        Timber.tag(WORKER_LOG_TAG).e(
-                            forecastApiResult.exceptionOrNull(),
-                            "UnknownFailure: Failed to fetch forecast for city: ${configuredAlert.city.cityName} using $alertWeatherService.",
-                        )
-                        logWorkerFailed(alertWeatherService, 0L)
-                        return Result.failure()
-                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Timber.tag(WORKER_LOG_TAG).e(
+                        error,
+                        "Unexpected error fetching forecast for city: ${configuredAlert.city.cityName} using $alertWeatherService.",
+                    )
+                    null
                 }
 
-                // Before checking next city, delay for 2 second to avoid rate limiting
-                delay(2_000)
+            return when (forecastApiResult) {
+                null -> {
+                    logWorkerFailed(alertWeatherService, 0L)
+                    AlertCheckOutcome.RETRYABLE_FAILURE
+                }
+
+                is ApiResult.Success -> {
+                    processForecast(configuredAlert, forecastApiResult.value)
+                    AlertCheckOutcome.SUCCESS
+                }
+
+                is ApiResult.Failure.HttpFailure -> {
+                    logWorkerFailed(alertWeatherService, forecastApiResult.code.toLong())
+                    Timber.tag(WORKER_LOG_TAG).e(
+                        forecastApiResult.exceptionOrNull(),
+                        "HttpFailure: Failed to fetch forecast for city: ${configuredAlert.city.cityName} using $alertWeatherService.",
+                    )
+                    AlertCheckOutcome.RETRYABLE_FAILURE
+                }
+
+                is ApiResult.Failure.ApiFailure -> {
+                    // 4xx/bad payload: retrying the same request cannot help.
+                    Timber.tag(WORKER_LOG_TAG).e(
+                        forecastApiResult.exceptionOrNull(),
+                        "ApiFailure: Failed to fetch forecast for city: ${configuredAlert.city.cityName} using $alertWeatherService.",
+                    )
+                    AlertCheckOutcome.NON_RETRYABLE_FAILURE
+                }
+
+                is ApiResult.Failure.NetworkFailure -> {
+                    Timber.tag(WORKER_LOG_TAG).e(
+                        forecastApiResult.exceptionOrNull(),
+                        "NetworkFailure: Failed to fetch forecast for city: ${configuredAlert.city.cityName} using $alertWeatherService.",
+                    )
+                    AlertCheckOutcome.RETRYABLE_FAILURE
+                }
+
+                is ApiResult.Failure.UnknownFailure -> {
+                    logWorkerFailed(alertWeatherService, 0L)
+                    Timber.tag(WORKER_LOG_TAG).e(
+                        forecastApiResult.exceptionOrNull(),
+                        "UnknownFailure: Failed to fetch forecast for city: ${configuredAlert.city.cityName} using $alertWeatherService.",
+                    )
+                    AlertCheckOutcome.RETRYABLE_FAILURE
+                }
             }
+        }
 
-            // Save timestamp after successful weather check for all alerts
-            preferencesManager.saveLastWeatherCheckTime(System.currentTimeMillis())
+        /**
+         * Triggers a notification and records history when the forecast crosses the alert threshold.
+         */
+        private suspend fun processForecast(
+            configuredAlert: UserCityAlert,
+            forecast: AppForecastData,
+        ) {
+            // Prefer the next-24h cumulative forecast; fall back to tomorrow's forecast when the
+            // next 24 hours are dry for that precipitation type.
+            // Both values are canonical millimetres (see AppForecastData).
+            val snowTomorrow =
+                when {
+                    forecast.snow.dailyCumulativeSnow > 0.0 -> forecast.snow.dailyCumulativeSnow
+                    else -> forecast.snow.nextDaySnow
+                }
+            val rainTomorrow =
+                when {
+                    forecast.rain.dailyCumulativeRain > 0.0 -> forecast.rain.dailyCumulativeRain
+                    else -> forecast.rain.nextDayRain
+                }
 
-            logWorkerCompleted()
-            return Result.success()
+            Timber.tag(WORKER_LOG_TAG).d("${configuredAlert.city.cityName} Forecast: Snow: $snowTomorrow, Rain: $rainTomorrow")
+
+            val forecastValue =
+                when (configuredAlert.alert.alertCategory) {
+                    WeatherAlertCategory.SNOW_FALL -> snowTomorrow
+                    WeatherAlertCategory.RAIN_FALL -> rainTomorrow
+                }
+
+            if (forecastValue <= configuredAlert.alert.threshold) return
+
+            triggerNotification(
+                context = context,
+                userAlertId = configuredAlert.alert.id,
+                notificationTag = configuredAlert.toNotificationTag(),
+                alertCategory = configuredAlert.alert.alertCategory,
+                currentValue = forecastValue,
+                thresholdValue = configuredAlert.alert.threshold,
+                cityName = configuredAlert.city.city,
+                reminderNotes = configuredAlert.alert.notes,
+            )
+
+            try {
+                alertHistoryDao.insert(
+                    AlertHistory(
+                        alertId = configuredAlert.alert.id,
+                        triggeredAt = System.currentTimeMillis(),
+                        weatherValue = forecastValue,
+                        thresholdValue = configuredAlert.alert.threshold,
+                        cityName = configuredAlert.city.city,
+                        alertCategory = configuredAlert.alert.alertCategory,
+                    ),
+                )
+            } catch (error: Exception) {
+                Timber.tag(WORKER_LOG_TAG).e(
+                    error,
+                    "Failed to log alert history for alert ${configuredAlert.alert.id}",
+                )
+                // Continue processing - don't fail the worker just because history logging failed
+            }
         }
 
         private suspend fun logWorkerFailed(
@@ -237,4 +303,15 @@ class WeatherCheckWorker
         private suspend fun logWorkerCompleted() {
             analytics.logWorkSuccess()
         }
+
+        private enum class AlertCheckOutcome {
+            SUCCESS,
+            RETRYABLE_FAILURE,
+            NON_RETRYABLE_FAILURE,
+        }
     }
+
+/**
+ * Delay between provider requests within a single worker run, to avoid rate limiting.
+ */
+internal const val INTER_ALERT_DELAY_MILLIS = 2_000L
