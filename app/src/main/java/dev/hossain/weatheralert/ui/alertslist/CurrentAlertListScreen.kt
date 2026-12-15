@@ -316,12 +316,7 @@ class CurrentWeatherAlertPresenter
                                     throw error
                                 } catch (error: Exception) {
                                     Timber.e(error, "Failed to delete alert ${event.item.alertId}")
-                                    val restoredTiles = weatherTiles.orEmpty().toMutableList()
-                                    restoredTiles.add(
-                                        removedIndex.coerceIn(0, restoredTiles.size),
-                                        event.item,
-                                    )
-                                    weatherTiles = restoredTiles
+                                    weatherTiles = weatherTiles.orEmpty().restoredAt(removedIndex, event.item)
                                     userMessage = "Couldn't delete alert. Please try again."
                                 }
                             }
@@ -329,12 +324,7 @@ class CurrentWeatherAlertPresenter
                     }
 
                     is CurrentWeatherAlertScreen.Event.UndoDelete -> {
-                        val updatedTiles = weatherTiles.orEmpty().toMutableList()
-                        updatedTiles.add(
-                            deletedItemIndex.coerceIn(0, updatedTiles.size),
-                            event.item,
-                        )
-                        weatherTiles = updatedTiles
+                        weatherTiles = weatherTiles.orEmpty().restoredAt(deletedItemIndex, event.item)
                         scope.launch {
                             val alert: UserCityAlert? = forecastAlerts.find { it.alert.id == event.item.alertId }
                             alert?.let {
@@ -411,6 +401,17 @@ internal fun snackbarKey(
     userMessage: String?,
     deletedAlertId: Long?,
 ): Any? = userMessage ?: deletedAlertId
+
+/**
+ * Re-inserts a tile at [index], clamped into the current list bounds.
+ *
+ * The index is captured when the tile is removed, so it can be stale by the time a failed delete
+ * restores it or the user taps undo. Clamping keeps the restore from throwing.
+ */
+internal fun List<AlertTileData>.restoredAt(
+    index: Int,
+    item: AlertTileData,
+): List<AlertTileData> = toMutableList().apply { add(index.coerceIn(0, size), item) }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @CircuitInject(CurrentWeatherAlertScreen::class, AppScope::class)
