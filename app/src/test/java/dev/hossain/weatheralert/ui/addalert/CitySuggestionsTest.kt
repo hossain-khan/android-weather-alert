@@ -3,9 +3,12 @@ package dev.hossain.weatheralert.ui.addalert
 import com.google.common.truth.Truth.assertThat
 import dev.hossain.weatheralert.db.City
 import dev.hossain.weatheralert.db.CityDao
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.toList
@@ -64,6 +67,34 @@ class CitySuggestionsTest {
         }
 
     @Test
+    fun `a new query cancels the previous active search`() =
+        runTest {
+            val cityDao = RecordingCityDao(holdOpen = true)
+            val results = mutableListOf<List<City>>()
+            val queries = Channel<String>(Channel.UNLIMITED)
+
+            val job =
+                launch {
+                    queries.receiveAsFlow().toCitySuggestions(cityDao).toList(results)
+                }
+
+            queries.trySend("Tor")
+            advanceTimeBy(CITY_SEARCH_DEBOUNCE_MILLIS * 2)
+            assertThat(cityDao.queries).containsExactly("Tor")
+            assertThat(results.last().single().city).isEqualTo("Tor")
+
+            // The first search is still open, like a Room Flow would be. A new query must cancel
+            // it instead of leaving it collecting in the background.
+            queries.trySend("Van")
+            advanceUntilIdle()
+
+            assertThat(cityDao.queries).containsExactly("Tor", "Van").inOrder()
+            assertThat(cityDao.cancelledQueries).containsExactly("Tor")
+            assertThat(results.last().single().city).isEqualTo("Van")
+            job.cancel()
+        }
+
+    @Test
     fun `each debounced query produces a new result set`() =
         runTest {
             val cityDao = RecordingCityDao()
@@ -75,18 +106,31 @@ class CitySuggestionsTest {
         }
 }
 
-private class RecordingCityDao : CityDao {
+private class RecordingCityDao(
+    private val holdOpen: Boolean = false,
+) : CityDao {
     val queries = mutableListOf<String>()
     val limits = mutableListOf<Int>()
+    val cancelledQueries = mutableListOf<String>()
 
     override fun searchCitiesByNameStartingWith(
         searchQuery: String,
         limit: Int,
-    ): Flow<List<City>> {
-        queries += searchQuery
-        limits += limit
-        return flowOf(listOf(city(searchQuery)))
-    }
+    ): Flow<List<City>> =
+        flow {
+            queries += searchQuery
+            limits += limit
+            try {
+                emit(listOf(city(searchQuery)))
+                if (holdOpen) {
+                    // Behaves like a Room Flow: stays subscribed until cancelled.
+                    awaitCancellation()
+                }
+            } catch (error: CancellationException) {
+                cancelledQueries += searchQuery
+                throw error
+            }
+        }
 
     override suspend fun insertCity(city: City) = notUsed()
 
