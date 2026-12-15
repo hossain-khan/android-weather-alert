@@ -65,15 +65,20 @@ internal fun buildDeepLinkedScreens(
 internal fun Navigator.openDeepLink(destination: Screen) {
     if (peek() == destination) return
 
-    // Circuit's peekBackStack() is ordered top-first and backward() only moves a saved-state
-    // index, so pop entries until the requested destination is visible. The root is never popped.
-    while (peek() != destination && peekBackStack().size > 1) {
-        pop()
+    val stack = peekBackStack()
+    if (stack.contains(destination)) {
+        // Circuit's peekBackStack() is ordered top-first and backward() only moves a saved-state
+        // index, so pop entries until the requested destination is visible. The root is never
+        // popped.
+        while (peek() != destination && peekBackStack().size > 1) {
+            pop()
+        }
+        return
     }
 
-    if (peek() != destination) {
-        goTo(destination)
-    }
+    // Not in the stack: push it. Popping here would drop the screen the user was on, so Back could
+    // no longer return to it.
+    goTo(destination)
 }
 
 /**

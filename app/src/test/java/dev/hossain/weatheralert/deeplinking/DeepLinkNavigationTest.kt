@@ -51,6 +51,16 @@ class DeepLinkNavigationTest {
     }
 
     @Test
+    fun `opening an absent destination keeps the current screen on the stack`() {
+        val navigator = FakeNavigator(topFirst = listOf(alertA, root))
+
+        navigator.openDeepLink(alertB)
+
+        // Previously this popped alert A, so Back could no longer return to it.
+        assertThat(navigator.peekBackStack()).containsExactly(alertB, alertA, root).inOrder()
+    }
+
+    @Test
     fun `popping back to the root keeps the root`() {
         val navigator = FakeNavigator(topFirst = listOf(alertB, alertA, root))
 
