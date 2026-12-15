@@ -59,9 +59,15 @@ interface AlertDao {
     @Query("DELETE FROM alerts WHERE id = :alertId")
     suspend fun deleteAlertById(alertId: Long)
 
+    /**
+     * Returns the alert and its city, or `null` when the alert no longer exists.
+     *
+     * Callers must handle `null`: notifications can deep-link to an alert that was deleted on
+     * another device or in an earlier session.
+     */
     @Transaction
     @Query("SELECT * FROM alerts WHERE id = :alertId")
-    suspend fun getAlertWithCity(alertId: Long): UserCityAlert
+    suspend fun getAlertWithCity(alertId: Long): UserCityAlert?
 
     @Transaction
     @Query("SELECT * FROM alerts")

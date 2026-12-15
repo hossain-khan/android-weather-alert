@@ -73,7 +73,8 @@ class DevToolsRepositoryTest {
 
             // Then
             val alert = alertDao.getAlertWithCity(alertId)
-            assertThat(alert.alert.notes).isEqualTo("[TEST] Custom note")
+            assertThat(alert).isNotNull()
+            assertThat(alert!!.alert.notes).isEqualTo("[TEST] Custom note")
         }
 
     @Test
@@ -94,7 +95,8 @@ class DevToolsRepositoryTest {
 
             // Then
             val alert = alertDao.getAlertWithCity(alertId)
-            assertThat(alert.alert.notes).isEqualTo("[TEST] Already prefixed")
+            assertThat(alert).isNotNull()
+            assertThat(alert!!.alert.notes).isEqualTo("[TEST] Already prefixed")
         }
 
     @Test

@@ -59,6 +59,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -121,6 +122,7 @@ data class WeatherAlertDetailsScreen(
         val isEditingNote: Boolean,
         val isForecastRefreshing: Boolean,
         val snackbarData: SnackbarData?,
+        val isAlertMissing: Boolean = false,
         val eventSink: (Event) -> Unit,
     ) : CircuitUiState
 
@@ -161,19 +163,27 @@ class WeatherAlertDetailsPresenter
             var cityForecast by remember { mutableStateOf<CityForecast?>(null) }
             var isEditingNote by remember { mutableStateOf(false) }
             var isForecastRefreshing by remember { mutableStateOf(false) }
+            var isAlertMissing by remember { mutableStateOf(false) }
             var snackbarData: SnackbarData? by remember { mutableStateOf(null) }
 
             LaunchedImpressionEffect {
-                val city = alertDao.getAlertWithCity(screen.alertId).city
                 analytics.logScreenView(WeatherAlertDetailsScreen::class)
-                analytics.logCityDetails(city.id, city.cityName)
             }
 
             LaunchedEffect(Unit) {
-                val alert: UserCityAlert = alertDao.getAlertWithCity(screen.alertId)
+                // A notification can deep-link to an alert that was deleted on another device or
+                // in an earlier session, so the lookup is nullable.
+                val alert: UserCityAlert? = alertDao.getAlertWithCity(screen.alertId)
+                if (alert == null) {
+                    Timber.w("Alert %s no longer exists", screen.alertId)
+                    isAlertMissing = true
+                    return@LaunchedEffect
+                }
+
                 alertConfig = alert.alert
                 alertNote = alert.alert.notes
                 alertCity = alert.city
+                analytics.logCityDetails(alert.city.id, alert.city.cityName)
 
                 cityForecastDao
                     .getCityForecastByAlertIdAndCityIdFlow(alertId = alert.alert.id, cityId = alert.city.id)
@@ -195,6 +205,7 @@ class WeatherAlertDetailsPresenter
                 isEditingNote = isEditingNote,
                 isForecastRefreshing = isForecastRefreshing,
                 snackbarData = snackbarData,
+                isAlertMissing = isAlertMissing,
             ) { event ->
                 when (event) {
                     is WeatherAlertDetailsScreen.Event.EditNoteChanged -> {
@@ -258,9 +269,14 @@ class WeatherAlertDetailsPresenter
                         scope.launch {
                             alertDao.clearSnooze(screen.alertId)
                             // Reload the alert to update the UI
-                            val alert: UserCityAlert = alertDao.getAlertWithCity(screen.alertId)
-                            alertConfig = alert.alert
-                            snackbarData = SnackbarData("Alert snooze has been cleared.") {}
+                            val alert: UserCityAlert? = alertDao.getAlertWithCity(screen.alertId)
+                            if (alert == null) {
+                                isAlertMissing = true
+                                snackbarData = SnackbarData("This alert no longer exists.") {}
+                            } else {
+                                alertConfig = alert.alert
+                                snackbarData = SnackbarData("Alert snooze has been cleared.") {}
+                            }
                         }
                     }
                 }
@@ -302,21 +318,24 @@ fun WeatherAlertDetailsScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = {
-                        state.eventSink(WeatherAlertDetailsScreen.Event.DeleteAlert)
-                    }) {
-                        Icon(
-                            imageVector = Icons.Default.Delete,
-                            contentDescription = "Delete alert",
-                        )
-                    }
-                    IconButton(onClick = {
-                        state.eventSink(WeatherAlertDetailsScreen.Event.RefreshForecast)
-                    }) {
-                        Icon(
-                            imageVector = Icons.Filled.Refresh,
-                            contentDescription = "Refresh forecast data",
-                        )
+                    // Hide actions that need a live alert; the screen shows a not-found state instead.
+                    if (!state.isAlertMissing) {
+                        IconButton(onClick = {
+                            state.eventSink(WeatherAlertDetailsScreen.Event.DeleteAlert)
+                        }) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "Delete alert",
+                            )
+                        }
+                        IconButton(onClick = {
+                            state.eventSink(WeatherAlertDetailsScreen.Event.RefreshForecast)
+                        }) {
+                            Icon(
+                                imageVector = Icons.Filled.Refresh,
+                                contentDescription = "Refresh forecast data",
+                            )
+                        }
                     }
                 },
             )
@@ -343,7 +362,9 @@ fun WeatherAlertDetailsScreen(
                 val city = state.cityInfo
                 val cityForecast = state.cityForecast
 
-                if (alert == null || city == null || cityForecast == null) {
+                if (state.isAlertMissing) {
+                    item { AlertNotFoundUi(onGoBack = { state.eventSink(WeatherAlertDetailsScreen.Event.GoBack) }) }
+                } else if (alert == null || city == null || cityForecast == null) {
                     item {
                         Timber.d("Loading alerts info...")
                         // Add loading indicator
@@ -385,6 +406,34 @@ fun WeatherAlertDetailsScreen(
         } else {
             Timber.d("Snackbar data is null - hide")
             snackbarHostState.currentSnackbarData?.dismiss()
+        }
+    }
+}
+
+@Composable
+fun AlertNotFoundUi(
+    onGoBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(top = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = "Alert not found",
+            style = MaterialTheme.typography.titleLarge,
+        )
+        Text(
+            text = "This alert was deleted or is no longer available.",
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+        )
+        ElevatedButton(onClick = onGoBack) {
+            Text("Go back")
         }
     }
 }
@@ -932,6 +981,27 @@ private fun PreviewWeatherAlertDetailsScreen() {
                     isEditingNote = false,
                     isForecastRefreshing = false,
                     snackbarData = null,
+                    eventSink = {},
+                ),
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "Alert Not Found")
+@Composable
+private fun PreviewWeatherAlertDetailsScreenAlertNotFound() {
+    WeatherAlertAppTheme {
+        WeatherAlertDetailsScreen(
+            state =
+                WeatherAlertDetailsScreen.State(
+                    alertConfig = null,
+                    cityInfo = null,
+                    cityForecast = null,
+                    alertNote = "",
+                    isEditingNote = false,
+                    isForecastRefreshing = false,
+                    snackbarData = null,
+                    isAlertMissing = true,
                     eventSink = {},
                 ),
         )
