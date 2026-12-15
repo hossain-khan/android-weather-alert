@@ -1,6 +1,7 @@
 package dev.hossain.weatheralert.data
 
 import android.content.Context
+import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
@@ -15,8 +16,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.runBlocking
 import timber.log.Timber
 import java.io.IOException
@@ -24,39 +25,81 @@ import java.io.IOException
 /**
  * Manages user preferences using DataStore.
  *
+ * @param dataStore Source of user preferences.
+ * @param maxRetries Number of quick retries attempted for transient [IOException]s before falling back
+ *   to default preferences. Kept small so blocking readers do not stall for long.
+ * @param baseRetryDelayMillis Base backoff delay for quick retries. The Nth retry waits `baseRetryDelayMillis * N`.
+ * @param giveUpRetryDelayMillis How long to wait before re-reading preferences again after default
+ *   preferences were served. Long-lived collectors stay subscribed and recover once storage is readable.
  * @see <a href="https://developer.android.com/topic/libraries/architecture/datastore">DataStore</a>
  */
 class PreferencesManager
     internal constructor(
         private val dataStore: DataStore<Preferences>,
+        private val maxRetries: Int = DEFAULT_MAX_RETRIES,
+        private val baseRetryDelayMillis: Long = DEFAULT_BASE_RETRY_DELAY_MILLIS,
+        private val giveUpRetryDelayMillis: Long = DEFAULT_GIVE_UP_RETRY_DELAY_MILLIS,
     ) {
         @Inject
         constructor(context: Context) : this(context.dataStore)
 
-        private val safeDataStoreData: Flow<Preferences>
-            get() =
-                dataStore.data
-                    .retryWhen { cause, attempt ->
-                        if (cause is IOException && attempt < MAX_DATASTORE_RETRIES) {
-                            Timber.e(cause, "Error reading user preferences (attempt ${attempt + 1}).")
-                            emit(emptyPreferences())
-                            delay(DATASTORE_RETRY_DELAY_MS * (attempt + 1))
-                            true
-                        } else {
-                            false
-                        }
-                    }.catch { exception ->
-                        if (exception is IOException) {
-                            Timber.e(exception, "Error reading user preferences after retries.")
-                            emit(emptyPreferences())
-                        } else {
-                            throw exception
-                        }
+        /**
+         * Preferences stream that never fails due to unreadable storage.
+         *
+         * Default preferences are only emitted after retries are exhausted (or the file is corrupt),
+         * never while a retry is still pending. This matters because every reader treats an emission
+         * as real user data: emitting defaults on a transient hiccup would silently reset the selected
+         * provider, the update interval, or the onboarding flag, and a save made in that window would
+         * persist the wrong value.
+         *
+         * A failing read does not complete the stream either. Once defaults are served, the source is
+         * re-subscribed after [giveUpRetryDelayMillis] so long-lived collectors (settings screens) keep
+         * receiving updates once storage recovers.
+         */
+        private val safeDataStoreData: Flow<Preferences> =
+            flow {
+                var retryCount = 0
+                while (true) {
+                    var readFailure: IOException? = null
+                    dataStore.data
+                        .catch { exception ->
+                            if (exception is IOException) {
+                                readFailure = exception
+                            } else {
+                                throw exception
+                            }
+                        }.collect { preferences -> emit(preferences) }
+
+                    val exception = readFailure ?: return@flow
+
+                    if (exception !is CorruptionException && retryCount < maxRetries) {
+                        retryCount++
+                        val delayMillis = baseRetryDelayMillis * retryCount
+                        Timber.w(
+                            exception,
+                            "Transient error reading user preferences. Retrying in %s ms (%s of %s).",
+                            delayMillis,
+                            retryCount,
+                            maxRetries,
+                        )
+                        delay(delayMillis)
+                    } else {
+                        Timber.e(
+                            exception,
+                            "Unable to read user preferences. Serving defaults and retrying in %s ms.",
+                            giveUpRetryDelayMillis,
+                        )
+                        emit(emptyPreferences())
+                        retryCount = 0
+                        delay(giveUpRetryDelayMillis)
                     }
+                }
+            }
 
         private companion object {
-            const val MAX_DATASTORE_RETRIES = 3L
-            const val DATASTORE_RETRY_DELAY_MS = 1_000L
+            const val DEFAULT_MAX_RETRIES = 3
+            const val DEFAULT_BASE_RETRY_DELAY_MILLIS = 250L
+            const val DEFAULT_GIVE_UP_RETRY_DELAY_MILLIS = 60_000L
         }
 
         /**
