@@ -29,6 +29,7 @@ internal fun WeatherForecast.toForecastData(clock: Clock): AppForecastData {
             Snow(
                 dailyCumulativeSnow =
                     hourly
+                        .filter { Instant.ofEpochSecond(it.date).isAfter(clock.instant()) }
                         .take(CUMULATIVE_DATA_HOURS_24)
                         .sumOf { it.snow?.snowVolumeInAnHour ?: 0.0 },
                 nextDaySnow = hourlyPrecipitation.sumOnNextLocalDay(clock.millis()) { it.snow },
@@ -38,6 +39,7 @@ internal fun WeatherForecast.toForecastData(clock: Clock): AppForecastData {
             Rain(
                 dailyCumulativeRain =
                     hourly
+                        .filter { Instant.ofEpochSecond(it.date).isAfter(clock.instant()) }
                         .take(CUMULATIVE_DATA_HOURS_24)
                         .sumOf { it.rain?.rainVolumeInAnHour ?: 0.0 },
                 nextDayRain = hourlyPrecipitation.sumOnNextLocalDay(clock.millis()) { it.rain },

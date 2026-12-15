@@ -8,6 +8,7 @@ import dev.hossain.weatheralert.datamodel.Snow
 import dev.hossain.weatheralert.datamodel.centimetersToMillimeters
 import dev.hossain.weatheralert.datamodel.sumOnNextLocalDay
 import java.time.Clock
+import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -31,6 +32,7 @@ internal fun WeatherResponse.toForecastData(clock: Clock): AppForecastData {
             Snow(
                 dailyCumulativeSnow =
                     timelines.hourly
+                        .filter { it.toProviderInstant().isAfter(clock.instant()) }
                         .take(CUMULATIVE_DATA_HOURS_24)
                         .sumOf { it.values.snowAccumulation ?: 0.0 }
                         .centimetersToMillimeters(),
@@ -41,6 +43,7 @@ internal fun WeatherResponse.toForecastData(clock: Clock): AppForecastData {
             Rain(
                 dailyCumulativeRain =
                     timelines.hourly
+                        .filter { it.toProviderInstant().isAfter(clock.instant()) }
                         .take(CUMULATIVE_DATA_HOURS_24)
                         .sumOf { it.values.rainAccumulation ?: 0.0 },
                 nextDayRain = hourlyPrecipitation.sumOnNextLocalDay(clock.millis()) { it.rain },
@@ -49,6 +52,11 @@ internal fun WeatherResponse.toForecastData(clock: Clock): AppForecastData {
         hourlyPrecipitation = hourlyPrecipitation,
     )
 }
+
+private fun TimelineData.toProviderInstant(): Instant =
+    ZonedDateTime
+        .parse(time, DateTimeFormatter.ISO_DATE_TIME)
+        .toInstant()
 
 private fun TimelineData.toLocalDateTime(): ZonedDateTime =
     ZonedDateTime
