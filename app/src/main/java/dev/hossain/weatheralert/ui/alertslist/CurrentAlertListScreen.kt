@@ -366,7 +366,7 @@ class CurrentWeatherAlertPresenter
                     }
 
                     CurrentWeatherAlertScreen.Event.ViewOnboardingClicked -> {
-                        navigator.goTo(OnboardingScreen)
+                        navigator.goTo(OnboardingScreen())
                     }
 
                     is CurrentWeatherAlertScreen.Event.LearnMoreClicked -> {

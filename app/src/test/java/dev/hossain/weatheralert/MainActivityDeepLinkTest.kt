@@ -42,15 +42,18 @@ class MainActivityDeepLinkTest {
     }
 
     @Test
-    fun `deep link before onboarding completes keeps onboarding as the root`() {
+    fun `deep link before onboarding completes shows only onboarding and defers the destination`() {
         val intent = deepLinkIntent(alertId)
 
         val screens = buildDeepLinkedScreens(intent, isOnboardingCompleted = false)
 
-        // Previously the alert list was always forced as root, bypassing onboarding.
-        assertThat(screens).hasSize(2)
-        assertThat(screens!![0]).isEqualTo(OnboardingScreen)
-        assertThat(screens[1]).isInstanceOf(WeatherAlertDetailsScreen::class.java)
+        // Circuit shows the last screen of the stack, so stacking the destination would bypass
+        // onboarding. Onboarding receives the destination and opens it after Skip/Complete.
+        assertThat(screens).hasSize(1)
+        val onboarding = screens!!.single()
+        assertThat(onboarding).isInstanceOf(OnboardingScreen::class.java)
+        assertThat((onboarding as OnboardingScreen).deepLinkAfterOnboarding)
+            .isEqualTo(WeatherAlertDetailsScreen(alertId))
     }
 
     @Test

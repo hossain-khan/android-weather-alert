@@ -23,6 +23,7 @@ import com.slack.circuitx.gesturenavigation.GestureNavigationDecorationFactory
 import dev.hossain.weatheralert.data.PreferencesManager
 import dev.hossain.weatheralert.deeplinking.buildDeepLinkedScreens
 import dev.hossain.weatheralert.deeplinking.deepLinkDestination
+import dev.hossain.weatheralert.deeplinking.openDeepLink
 import dev.hossain.weatheralert.deeplinking.rootScreen
 import dev.hossain.weatheralert.di.ActivityKey
 import dev.hossain.weatheralert.network.NetworkMonitor
@@ -79,9 +80,7 @@ class MainActivity
                     LaunchedEffect(navigator) {
                         pendingDeepLink?.let { destination ->
                             pendingDeepLink = null
-                            if (!navigator.peekBackStack().contains(destination)) {
-                                navigator.goTo(destination)
-                            }
+                            navigator.openDeepLink(destination)
                         }
                     }
 
@@ -134,11 +133,7 @@ class MainActivity
                 return
             }
 
-            if (navigator.peekBackStack().contains(destination)) {
-                Timber.d("Deep link destination $destination is already on the back stack; ignoring.")
-                return
-            }
-
-            navigator.goTo(destination)
+            // Reuses an existing entry (popping back to it) instead of stacking duplicates.
+            navigator.openDeepLink(destination)
         }
     }

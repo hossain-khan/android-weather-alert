@@ -60,7 +60,15 @@ import kotlinx.coroutines.launch
 import kotlinx.parcelize.Parcelize
 
 @Parcelize
-data object OnboardingScreen : Screen {
+data class OnboardingScreen(
+    /**
+     * Deep link destination to open once onboarding finishes.
+     *
+     * Onboarding resets the back stack on Skip/Complete, so a notification destination supplied on
+     * a first run cannot simply be stacked underneath it - it would be lost.
+     */
+    val deepLinkAfterOnboarding: Screen? = null,
+) : Screen {
     data class State(
         val eventSink: (Event) -> Unit,
     ) : CircuitUiState
@@ -76,6 +84,7 @@ data object OnboardingScreen : Screen {
 class OnboardingPresenter
     constructor(
         @Assisted private val navigator: Navigator,
+        @Assisted private val screen: OnboardingScreen,
         private val preferencesManager: PreferencesManager,
         private val analytics: Analytics,
     ) : Presenter<OnboardingScreen.State> {
@@ -93,6 +102,7 @@ class OnboardingPresenter
                         scope.launch {
                             preferencesManager.setOnboardingCompleted(true)
                             navigator.resetRoot(CurrentWeatherAlertScreen("root"))
+                            screen.deepLinkAfterOnboarding?.let { navigator.goTo(it) }
                         }
                     }
 
@@ -101,6 +111,7 @@ class OnboardingPresenter
                             preferencesManager.setOnboardingCompleted(true)
                             analytics.logViewTutorial(isComplete = true)
                             navigator.resetRoot(CurrentWeatherAlertScreen("root"))
+                            screen.deepLinkAfterOnboarding?.let { navigator.goTo(it) }
                         }
                     }
                 }
@@ -110,7 +121,10 @@ class OnboardingPresenter
         @CircuitInject(OnboardingScreen::class, AppScope::class)
         @AssistedFactory
         fun interface Factory {
-            fun create(navigator: Navigator): OnboardingPresenter
+            fun create(
+                navigator: Navigator,
+                screen: OnboardingScreen,
+            ): OnboardingPresenter
         }
     }
 

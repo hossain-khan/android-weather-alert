@@ -2,6 +2,7 @@ package dev.hossain.weatheralert.deeplinking
 
 import android.content.Intent
 import androidx.core.os.BundleCompat
+import com.slack.circuit.runtime.Navigator
 import com.slack.circuit.runtime.screen.Screen
 import dev.hossain.weatheralert.ui.alertslist.CurrentWeatherAlertScreen
 import dev.hossain.weatheralert.ui.onboarding.OnboardingScreen
@@ -22,11 +23,14 @@ internal fun deepLinkDestination(intent: Intent): Screen? {
 /**
  * Root screen of the app: onboarding for first-time users, the alert list otherwise.
  */
-internal fun rootScreen(isOnboardingCompleted: Boolean): Screen =
+internal fun rootScreen(
+    isOnboardingCompleted: Boolean,
+    deepLinkAfterOnboarding: Screen? = null,
+): Screen =
     if (isOnboardingCompleted) {
         CurrentWeatherAlertScreen("root")
     } else {
-        OnboardingScreen
+        OnboardingScreen(deepLinkAfterOnboarding = deepLinkAfterOnboarding)
     }
 
 /**
@@ -42,5 +46,33 @@ internal fun buildDeepLinkedScreens(
     isOnboardingCompleted: Boolean,
 ): List<Screen>? =
     deepLinkDestination(intent)?.let { destination ->
-        listOf(rootScreen(isOnboardingCompleted), destination)
+        if (isOnboardingCompleted) {
+            listOf(rootScreen(isOnboardingCompleted = true), destination)
+        } else {
+            // Circuit shows the last screen in the stack, so stacking the destination on top of
+            // onboarding would bypass it. Onboarding delivers the destination itself after Skip or
+            // Complete, because it also resets the back stack.
+            listOf(OnboardingScreen(deepLinkAfterOnboarding = destination))
+        }
     }
+
+/**
+ * Opens [destination] without stacking a duplicate.
+ *
+ * If the destination is already on the back stack (for example, the user tapped a notification for
+ * alert A while looking at alert B), pop back to the existing entry. Otherwise push it.
+ */
+internal fun Navigator.openDeepLink(destination: Screen) {
+    val stack = peekBackStack()
+    if (stack.lastOrNull() == destination) return
+
+    if (stack.contains(destination)) {
+        // Pop until the existing entry is on top; the root is never popped.
+        while (peekBackStack().size > 1 && peekBackStack().lastOrNull() != destination) {
+            if (!backward()) break
+        }
+        return
+    }
+
+    goTo(destination)
+}
