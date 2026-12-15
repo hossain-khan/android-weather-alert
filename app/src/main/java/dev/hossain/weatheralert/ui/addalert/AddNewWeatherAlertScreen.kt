@@ -62,6 +62,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,8 +91,8 @@ import dev.hossain.weatheralert.data.iconRes
 import dev.hossain.weatheralert.datamodel.WeatherAlertCategory
 import dev.hossain.weatheralert.datamodel.WeatherForecastService
 import dev.hossain.weatheralert.db.Alert
-import dev.hossain.weatheralert.db.AppDatabase
 import dev.hossain.weatheralert.db.City
+import dev.hossain.weatheralert.db.CityDao
 import dev.hossain.weatheralert.ui.addapikey.BringYourOwnApiKeyScreen
 import dev.hossain.weatheralert.ui.serviceConfig
 import dev.hossain.weatheralert.ui.settings.UserSettingsScreen
@@ -160,7 +161,7 @@ class AddWeatherAlertPresenter
     constructor(
         @Assisted private val navigator: Navigator,
         private val preferencesManager: PreferencesManager,
-        private val database: AppDatabase,
+        private val cityDao: CityDao,
         private val saveAlertUseCase: SaveAlertUseCase,
         private val analytics: Analytics,
     ) : Presenter<AddNewWeatherAlertScreen.State> {
@@ -176,9 +177,18 @@ class AddWeatherAlertPresenter
             var selectedCity: City? by remember { mutableStateOf(null) }
             var selectedApiService by remember { mutableStateOf<WeatherForecastService?>(null) }
             var snackbarData: SnackbarData? by remember { mutableStateOf(null) }
+            var searchQuery by remember { mutableStateOf("") }
             // Reminder notes are user input: they must survive recomposition (city search, threshold
             // changes, provider updates). Previously this was a plain var that reset to "".
             var reminderNotes by remember { mutableStateOf("") }
+
+            // One debounced collector for the whole screen: earlier code launched a new Room
+            // flow collector per keystroke, so suggestions raced and collectors piled up.
+            LaunchedEffect(Unit) {
+                snapshotFlow { searchQuery }
+                    .toCitySuggestions(cityDao)
+                    .collect { suggestions = it }
+            }
 
             LaunchedEffect(Unit) {
                 preferencesManager.preferredWeatherForecastService.collect { service ->
@@ -260,16 +270,7 @@ class AddWeatherAlertPresenter
                     }
 
                     is AddNewWeatherAlertScreen.Event.SearchQueryChanged -> {
-                        scope.launch {
-                            database
-                                .cityDao()
-                                .searchCitiesByNameStartingWith(
-                                    searchQuery = event.query,
-                                    limit = 20,
-                                ).collect {
-                                    suggestions = it
-                                }
-                        }
+                        searchQuery = event.query
                     }
 
                     is AddNewWeatherAlertScreen.Event.OnCitySelected -> {
@@ -277,6 +278,8 @@ class AddWeatherAlertPresenter
                         selectedCity = event.city
                         isSaveButtonEnabled = true
                         snackbarData = null
+                        // Selection closes the dropdown; clear the query so suggestions empty out.
+                        searchQuery = ""
 
                         // Hide the on-screen keyboard
                         keyboardController?.hide()
