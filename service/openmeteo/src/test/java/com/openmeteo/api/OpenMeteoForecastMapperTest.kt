@@ -49,12 +49,12 @@ class OpenMeteoForecastMapperTest {
 
         // 24 hours × 1.0 cm = 24 cm = 240 mm
         assertThat(result.snow.dailyCumulativeSnow).isEqualTo(240.0)
-        // Next local day: 24 hours × 2.0 cm = 48 cm = 480 mm
-        assertThat(result.snow.nextDaySnow).isEqualTo(480.0)
+        // Tomorrow (Jan 15): 24 hours × 1.0 cm = 24 cm = 240 mm
+        assertThat(result.snow.nextDaySnow).isEqualTo(240.0)
         // 24 hours × 0.5 mm = 12 mm (no accidental ×10)
         assertThat(result.rain.dailyCumulativeRain).isEqualTo(12.0)
-        // Next local day: 24 hours × 1.0 mm = 24 mm
-        assertThat(result.rain.nextDayRain).isEqualTo(24.0)
+        // Tomorrow (Jan 15): 24 hours × 0.5 mm = 12 mm
+        assertThat(result.rain.nextDayRain).isEqualTo(12.0)
 
         assertThat(result.hourlyPrecipitation).hasSize(48)
         assertThat(result.hourlyPrecipitation.first().snow).isEqualTo(10.0)

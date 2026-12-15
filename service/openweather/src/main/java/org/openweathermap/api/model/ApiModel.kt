@@ -32,7 +32,7 @@ data class WeatherForecast(
     val hourly: List<HourlyForecast> = emptyList(),
     val daily: List<DailyForecast> = emptyList(),
 ) : WeatherApiServiceResponse {
-    override fun convertToForecastData(clock: Clock): AppForecastData = this.toForecastData()
+    override fun convertToForecastData(clock: Clock): AppForecastData = this.toForecastData(clock)
 }
 
 @JsonClass(generateAdapter = true)

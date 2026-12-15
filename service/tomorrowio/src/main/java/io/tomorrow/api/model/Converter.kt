@@ -7,6 +7,7 @@ import dev.hossain.weatheralert.datamodel.Rain
 import dev.hossain.weatheralert.datamodel.Snow
 import dev.hossain.weatheralert.datamodel.centimetersToMillimeters
 import dev.hossain.weatheralert.datamodel.sumOnNextLocalDay
+import java.time.Clock
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -16,12 +17,12 @@ import java.time.format.DateTimeFormatter
  *
  * Tomorrow.io reports snow accumulation in centimetres, so snow is converted to the canonical
  * millimetres. The daily `snowAccumulation` value is not aggregated by the API, so `nextDay*`
- * is summed from the device-local hourly series like every other provider.
+ * is summed from the device-local hourly series relative to [clock].
  *
  * @receiver WeatherResponse The WeatherResponse object to be converted.
  * @return AppForecastData The converted AppForecastData object.
  */
-internal fun WeatherResponse.toForecastData(): AppForecastData {
+internal fun WeatherResponse.toForecastData(clock: Clock): AppForecastData {
     val hourlyPrecipitation = timelines.hourly.map { it.toHourlyPrecipitation() }
     return AppForecastData(
         latitude = location.latitude,
@@ -33,7 +34,7 @@ internal fun WeatherResponse.toForecastData(): AppForecastData {
                         .take(CUMULATIVE_DATA_HOURS_24)
                         .sumOf { it.values.snowAccumulation ?: 0.0 }
                         .centimetersToMillimeters(),
-                nextDaySnow = hourlyPrecipitation.sumOnNextLocalDay { it.snow },
+                nextDaySnow = hourlyPrecipitation.sumOnNextLocalDay(clock.millis()) { it.snow },
                 weeklyCumulativeSnow = 0.0,
             ),
         rain =
@@ -42,7 +43,7 @@ internal fun WeatherResponse.toForecastData(): AppForecastData {
                     timelines.hourly
                         .take(CUMULATIVE_DATA_HOURS_24)
                         .sumOf { it.values.rainAccumulation ?: 0.0 },
-                nextDayRain = hourlyPrecipitation.sumOnNextLocalDay { it.rain },
+                nextDayRain = hourlyPrecipitation.sumOnNextLocalDay(clock.millis()) { it.rain },
                 weeklyCumulativeRain = 0.0,
             ),
         hourlyPrecipitation = hourlyPrecipitation,

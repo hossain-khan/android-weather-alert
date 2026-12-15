@@ -60,13 +60,13 @@ internal fun buildOpenMeteoForecastData(
         snow =
             Snow(
                 dailyCumulativeSnow = next24Hours.sumOf { it.snowfallCm }.centimetersToMillimeters(),
-                nextDaySnow = hourlyPrecipitation.sumOnNextLocalDay { it.snow },
+                nextDaySnow = hourlyPrecipitation.sumOnNextLocalDay(currentTimeMillis) { it.snow },
                 weeklyCumulativeSnow = 0.0,
             ),
         rain =
             Rain(
                 dailyCumulativeRain = next24Hours.sumOf { it.rainMm },
-                nextDayRain = hourlyPrecipitation.sumOnNextLocalDay { it.rain },
+                nextDayRain = hourlyPrecipitation.sumOnNextLocalDay(currentTimeMillis) { it.rain },
                 weeklyCumulativeRain = 0.0,
             ),
         hourlyPrecipitation = hourlyPrecipitation,
