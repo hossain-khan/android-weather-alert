@@ -141,7 +141,16 @@ data class CurrentWeatherAlertScreen(
 
         data object AddNewAlertClicked : Event
 
+        /**
+         * The pending undo prompt has been shown/handled.
+         */
         data object MessageShown : Event
+
+        /**
+         * The error message has been shown. Kept separate from [MessageShown] so acknowledging an
+         * error does not discard a pending undo prompt for another deletion.
+         */
+        data object UserMessageShown : Event
 
         data object SettingsClicked : Event
 
@@ -335,8 +344,11 @@ class CurrentWeatherAlertPresenter
                     }
 
                     CurrentWeatherAlertScreen.Event.MessageShown -> {
-                        userMessage = null
                         recentlyDeletedAlert = null
+                    }
+
+                    CurrentWeatherAlertScreen.Event.UserMessageShown -> {
+                        userMessage = null
                     }
 
                     CurrentWeatherAlertScreen.Event.SettingsClicked -> {
@@ -495,7 +507,9 @@ fun CurrentWeatherAlerts(
         when {
             errorMessage != null -> {
                 snackbarHostState.showSnackbar(errorMessage)
-                state.eventSink(CurrentWeatherAlertScreen.Event.MessageShown)
+                // Only clear the error: a pending undo for another deletion must still be shown
+                // after this message.
+                state.eventSink(CurrentWeatherAlertScreen.Event.UserMessageShown)
             }
 
             deletedAlert != null -> {
