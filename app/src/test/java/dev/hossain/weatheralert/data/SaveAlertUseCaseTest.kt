@@ -184,6 +184,45 @@ class SaveAlertUseCaseTest {
         }
 
     @Test
+    fun `cancellation swallowed by a provider still rolls back and rethrows`() =
+        runBlocking {
+            val saveJob = Job()
+            val swallowingRepository =
+                object : WeatherRepository {
+                    override suspend fun getDailyForecast(
+                        alertId: Long,
+                        cityId: Long,
+                        latitude: Double,
+                        longitude: Double,
+                        skipCache: Boolean,
+                    ): ApiResult<AppForecastData, Unit> {
+                        // Open-Meteo used to wrap the request in runCatching, turning cancellation
+                        // into a failure result instead of propagating it.
+                        saveJob.cancel()
+                        return ApiResult.unknownFailure(CancellationException("swallowed"))
+                    }
+
+                    override suspend fun isValidApiKey(
+                        weatherForecastService: WeatherForecastService,
+                        apiKey: String,
+                    ): ApiResult<Boolean, String> = error("Not used")
+                }
+            val useCase = SaveAlertUseCase(alertDao, swallowingRepository)
+
+            var returnedOutcome: SaveAlertUseCase.Outcome? = null
+            val worker =
+                launch(saveJob) {
+                    returnedOutcome = useCase.save(city, WeatherAlertCategory.SNOW_FALL, threshold = 5f, notes = "")
+                }
+            worker.join()
+
+            assertThat(worker.isCancelled).isTrue()
+            // Must rethrow cancellation instead of reporting a forecast failure.
+            assertThat(returnedOutcome).isNull()
+            assertThat(alertDao.getAll()).isEmpty()
+        }
+
+    @Test
     fun `rollback failure does not throw or mask the forecast failure`() =
         runBlocking {
             val failingDao = ToggleableAlertDao(alertDao).apply { failDelete = true }

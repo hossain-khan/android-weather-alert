@@ -1,7 +1,6 @@
 package dev.hossain.weatheralert.data
 
 import com.slack.eithernet.ApiResult
-import dev.hossain.weatheralert.datamodel.AppForecastData
 import dev.hossain.weatheralert.datamodel.WeatherAlertCategory
 import dev.hossain.weatheralert.db.Alert
 import dev.hossain.weatheralert.db.AlertDao
@@ -86,6 +85,11 @@ class SaveAlertUseCase
                         longitude = city.lng,
                         skipCache = true,
                     )
+
+                // Some providers (Open-Meteo) wrap the request in runCatching and turn cancellation
+                // into a failure result. Do not report that as a save failure: fall through to the
+                // cancellation handler so the placeholder is removed and cancellation propagates.
+                currentCoroutineContext().ensureActive()
 
                 when (forecast) {
                     is ApiResult.Success -> {
