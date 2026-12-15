@@ -117,6 +117,7 @@ data object AddNewWeatherAlertScreen : Screen {
         val rainThreshold: Float,
         val isAllInputValid: Boolean,
         val isApiCallInProgress: Boolean,
+        val reminderNotes: String = "",
         val snackbarData: SnackbarData? = null,
         val eventSink: (Event) -> Unit,
     ) : CircuitUiState
@@ -175,7 +176,9 @@ class AddWeatherAlertPresenter
             var selectedCity: City? by remember { mutableStateOf(null) }
             var selectedApiService by remember { mutableStateOf<WeatherForecastService?>(null) }
             var snackbarData: SnackbarData? by remember { mutableStateOf(null) }
-            var reminderNotes = ""
+            // Reminder notes are user input: they must survive recomposition (city search, threshold
+            // changes, provider updates). Previously this was a plain var that reset to "".
+            var reminderNotes by remember { mutableStateOf("") }
 
             LaunchedEffect(Unit) {
                 preferencesManager.preferredWeatherForecastService.collect { service ->
@@ -195,6 +198,7 @@ class AddWeatherAlertPresenter
                 rainThreshold = updatedRainThreshold,
                 isAllInputValid = isSaveButtonEnabled,
                 isApiCallInProgress = isApiCallInProgress,
+                reminderNotes = reminderNotes,
                 snackbarData = snackbarData,
             ) { event ->
                 when (event) {
@@ -544,9 +548,12 @@ fun AddNewWeatherAlertScreen(
 
             NotificationPermissionStatusUi()
 
-            ReminderNotesUi {
-                state.eventSink(AddNewWeatherAlertScreen.Event.OnReminderNotesUpdated(notes = it))
-            }
+            ReminderNotesUi(
+                notes = state.reminderNotes,
+                onValueChange = {
+                    state.eventSink(AddNewWeatherAlertScreen.Event.OnReminderNotesUpdated(notes = it))
+                },
+            )
 
             Button(
                 enabled = state.isAllInputValid,
@@ -623,14 +630,13 @@ private fun CurrentApiServiceStateUi(
 }
 
 @Composable
-fun ReminderNotesUi(onValueChange: (String) -> Unit) {
-    var reminderNotes by remember { mutableStateOf("") }
+fun ReminderNotesUi(
+    notes: String,
+    onValueChange: (String) -> Unit,
+) {
     OutlinedTextField(
-        value = reminderNotes,
-        onValueChange = {
-            reminderNotes = it
-            onValueChange(it)
-        },
+        value = notes,
+        onValueChange = onValueChange,
         label = { Text("Reminder Notes") },
         modifier = Modifier.fillMaxWidth(),
         supportingText = { Text("📝 Supports some markdown: **bold**, _italic_, and * list-items.") },
@@ -830,6 +836,7 @@ private fun AddWeatherAlertScreenPreview() {
                 rainThreshold = 10.0f,
                 isAllInputValid = true,
                 isApiCallInProgress = true,
+                reminderNotes = "Remember to bring boots and a shovel.",
             ) {},
         )
     }
