@@ -799,7 +799,8 @@ internal fun isApiKeyRecoverableHttpFailure(
         }
 
         WeatherForecastService.WEATHER_API -> {
-            code == WeatherApiService.ERROR_HTTP_FORBIDDEN
+            code == WeatherApiService.ERROR_HTTP_UNAUTHORIZED ||
+                code == WeatherApiService.ERROR_HTTP_FORBIDDEN
         }
 
         WeatherForecastService.OPEN_METEO, null -> {

@@ -10,12 +10,19 @@ import org.junit.Test
  */
 class ApiKeyRecoveryMappingTest {
     @Test
-    fun `weather api quota failure is recoverable with a user key`() {
+    fun `weather api invalid key and quota failures are recoverable with a user key`() {
+        // 401 = invalid key, 403 = disabled or quota exhausted.
+        assertThat(
+            isApiKeyRecoverableHttpFailure(WeatherForecastService.WEATHER_API, code = 401),
+        ).isTrue()
         assertThat(
             isApiKeyRecoverableHttpFailure(WeatherForecastService.WEATHER_API, code = 403),
         ).isTrue()
         assertThat(
             isApiKeyRecoverableHttpFailure(WeatherForecastService.WEATHER_API, code = 500),
+        ).isFalse()
+        assertThat(
+            isApiKeyRecoverableHttpFailure(WeatherForecastService.WEATHER_API, code = 404),
         ).isFalse()
     }
 
