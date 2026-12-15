@@ -46,6 +46,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -460,6 +461,11 @@ fun CurrentWeatherAlerts(
                     .padding(contentPaddingValues)
                     .padding(horizontal = MaterialTheme.dimensions.horizontalScreenPadding),
         ) {
+            if (state.isNetworkUnavailable) {
+                OfflineStatusBanner()
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
             if (state.tiles == null) {
                 // Show loading indicator in the middle of the screen
                 LoadingAlertsProgressUi()
@@ -480,38 +486,54 @@ fun CurrentWeatherAlerts(
             }
         }
     }
-    LaunchedEffect(state.userMessage) {
-        state.userMessage?.let { message ->
-            snackbarHostState.showSnackbar(message)
-            state.eventSink(CurrentWeatherAlertScreen.Event.MessageShown)
-        }
-    }
+    // Single snackbar owner. Previously three effects shared the host, and the offline message
+    // used SnackbarDuration.Indefinite, so while offline the undo prompt and error messages queued
+    // behind it and never appeared. Offline state is now an inline banner instead.
+    LaunchedEffect(state.userMessage, state.recentlyDeletedAlert) {
+        val errorMessage = state.userMessage
+        val deletedAlert = state.recentlyDeletedAlert
+        when {
+            errorMessage != null -> {
+                snackbarHostState.showSnackbar(errorMessage)
+                state.eventSink(CurrentWeatherAlertScreen.Event.MessageShown)
+            }
 
-    LaunchedEffect(state.isNetworkUnavailable) {
-        if (state.isNetworkUnavailable) {
-            snackbarHostState.showSnackbar(
-                message = "ⓘ Network is unavailable.",
-                duration = SnackbarDuration.Indefinite,
-            )
-        } else {
-            snackbarHostState.currentSnackbarData?.dismiss()
-        }
-    }
-
-    LaunchedEffect(state.recentlyDeletedAlert) {
-        state.recentlyDeletedAlert?.let { alert ->
-            val result =
-                snackbarHostState.showSnackbar(
-                    message = "Alert for ${alert.cityInfo} removed.",
-                    actionLabel = "Undo",
-                    duration = SnackbarDuration.Short,
-                )
-            if (result == SnackbarResult.ActionPerformed) {
-                state.eventSink(CurrentWeatherAlertScreen.Event.UndoDelete(alert))
-            } else if (result == SnackbarResult.Dismissed) {
+            deletedAlert != null -> {
+                val result =
+                    snackbarHostState.showSnackbar(
+                        message = "Alert for ${deletedAlert.cityInfo} removed.",
+                        actionLabel = "Undo",
+                        duration = SnackbarDuration.Short,
+                    )
+                if (result == SnackbarResult.ActionPerformed) {
+                    state.eventSink(CurrentWeatherAlertScreen.Event.UndoDelete(deletedAlert))
+                }
+                // Clear the pending snackbar state so a later message cannot re-show this one.
                 state.eventSink(CurrentWeatherAlertScreen.Event.MessageShown)
             }
         }
+    }
+}
+
+/**
+ * Non-blocking offline indicator.
+ *
+ * This used to be an indefinite snackbar, which occupied the snackbar queue and prevented the
+ * delete-undo prompt and error messages from ever being shown while offline.
+ */
+@Composable
+fun OfflineStatusBanner(modifier: Modifier = Modifier) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        shape = RoundedCornerShape(8.dp),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = "ⓘ Network is unavailable. Showing the last saved forecasts.",
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        )
     }
 }
 
