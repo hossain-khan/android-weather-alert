@@ -4,9 +4,8 @@ import android.content.Context
 import androidx.room.Room.inMemoryDatabaseBuilder
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.openmeteo.api.OpenMeteoService
 import com.slack.eithernet.ApiResult
-import com.weatherapi.api.WeatherApiService
+import com.weatherapi.api.di.WeatherApiModule
 import dev.hossain.weatheralert.datamodel.AppForecastData
 import dev.hossain.weatheralert.datamodel.WeatherAlertCategory
 import dev.hossain.weatheralert.datamodel.WeatherForecastService
@@ -16,31 +15,28 @@ import dev.hossain.weatheralert.db.AppDatabase
 import dev.hossain.weatheralert.db.City
 import dev.hossain.weatheralert.db.CityDao
 import dev.hossain.weatheralert.db.CityForecastDao
-import dev.hossain.weatheralert.di.NetworkBindings
+import dev.hossain.weatheralert.di.RepositoryTestGraph
 import dev.hossain.weatheralert.test.TestUtils
 import dev.hossain.weatheralert.util.ClockProvider
-import dev.hossain.weatheralert.util.TimeUtil
-import io.tomorrow.api.TomorrowIoService
+import dev.zacsweers.metro.createGraphFactory
+import io.tomorrow.api.di.TomorrowIoModule
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Before
-import org.junit.Ignore
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.openweathermap.api.OpenWeatherService
+import org.openweathermap.api.di.OpenWeatherModule
 import org.robolectric.RobolectricTestRunner
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
-import javax.inject.Inject
 
 /**
  * Tests [WeatherRepository] using [MockWebServer].
  */
 @RunWith(RobolectricTestRunner::class)
-@Ignore("Will fix it later after metro migration")
 class WeatherRepositoryTest {
     // Guide @ https://github.com/square/okhttp/tree/master/mockwebserver
     private lateinit var mockWebServer: MockWebServer
@@ -48,56 +44,41 @@ class WeatherRepositoryTest {
     private lateinit var weatherRepository: WeatherRepository
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    @Inject
-    lateinit var openWeatherService: OpenWeatherService
-
-    @Inject
-    lateinit var tomorrowIoService: TomorrowIoService
-
-    @Inject
-    lateinit var openMeteoService: OpenMeteoService
-
-    @Inject
-    lateinit var weatherapiService: WeatherApiService
-
     private lateinit var appDatabase: AppDatabase
     private lateinit var cityForecastDao: CityForecastDao
     private lateinit var alertDao: AlertDao
     private lateinit var cityDao: CityDao
 
-    @Inject
-    lateinit var timeUtil: TimeUtil
-
-    @Inject
-    lateinit var preferencesManager: PreferencesManager
-
-    @Inject
-    lateinit var activeWeatherService: ActiveWeatherService
+    private lateinit var preferencesManager: PreferencesManager
 
     @Before
     fun setUp() =
         runTest {
             mockWebServer = MockWebServer()
             mockWebServer.start()
-            org.openweathermap.api.di.OpenWeatherModule.openWeatherBaseUrl = mockWebServer.url("/")
-            io.tomorrow.api.di.TomorrowIoModule.tomorrowIoBaseUrl = mockWebServer.url("/")
-            com.weatherapi.api.di.WeatherApiModule.weatherApiBaseUrl = mockWebServer.url("/")
+            OpenWeatherModule.openWeatherBaseUrl = mockWebServer.url("/")
+            TomorrowIoModule.tomorrowIoBaseUrl = mockWebServer.url("/")
+            WeatherApiModule.weatherApiBaseUrl = mockWebServer.url("/")
 
             setUpDatabaseWithData()
+
+            // Production Metro wiring (services, API keys, preferences) against a fake server.
+            val graph = createGraphFactory<RepositoryTestGraph.Factory>().create(context)
+            preferencesManager = graph.preferencesManager
 
             // This test loads mock data responses using OpenWeatherMap service.
             preferencesManager.savePreferredWeatherService(WeatherForecastService.OPEN_WEATHER_MAP)
 
             weatherRepository =
                 WeatherRepositoryImpl(
-                    apiKeyProvider = ApiKeyProviderImpl(preferencesManager = preferencesManager),
-                    openWeatherService = openWeatherService,
-                    tomorrowIoService = tomorrowIoService,
-                    openMeteoService = openMeteoService,
-                    weatherApiService = weatherapiService,
+                    apiKeyProvider = graph.apiKeyProvider,
+                    openWeatherService = graph.openWeatherService,
+                    tomorrowIoService = graph.tomorrowIoService,
+                    openMeteoService = graph.openMeteoService,
+                    weatherApiService = graph.weatherApiService,
                     cityForecastDao = cityForecastDao,
-                    timeUtil = timeUtil,
-                    activeWeatherService = activeWeatherService,
+                    timeUtil = graph.timeUtil,
+                    activeWeatherService = graph.activeWeatherService,
                     clockProvider =
                         object : ClockProvider {
                             override fun getClock(): Clock = Clock.fixed(Instant.parse("2025-01-05T00:00:00Z"), ZoneId.systemDefault())
@@ -334,9 +315,11 @@ class WeatherRepositoryTest {
             val forecast: AppForecastData = (result as ApiResult.Success).value
             assertThat(forecast.latitude).isEqualTo(43.9)
             assertThat(forecast.longitude).isEqualTo(-78.867)
+            // The fixture's first day is 4.66 mm of rain; the 24.43 cm of snow falls on the
+            // second day, outside the next-24h and next-local-day windows for this fixed clock.
             assertThat(forecast.snow.dailyCumulativeSnow).isEqualTo(0.0)
             assertThat(forecast.snow.nextDaySnow).isEqualTo(0.0)
-            assertThat(forecast.rain.dailyCumulativeRain).isEqualTo(0.0)
+            assertThat(forecast.rain.dailyCumulativeRain).isWithin(0.001).of(4.66)
             assertThat(forecast.rain.nextDayRain).isEqualTo(0.0)
         }
 
@@ -364,6 +347,82 @@ class WeatherRepositoryTest {
             assertThat(forecast.snow.nextDaySnow).isEqualTo(0.0)
             assertThat(forecast.rain.dailyCumulativeRain).isEqualTo(0.0)
             assertThat(forecast.rain.nextDayRain).isEqualTo(0.0)
+        }
+
+    @Test
+    fun `given a fresh cached forecast - does not hit the network again`() =
+        runTest {
+            mockWebServer.enqueue(
+                MockResponse()
+                    .setResponseCode(200)
+                    .setBody(loadJsonFromResources("open-weather-chicago.json")),
+            )
+
+            val fetched =
+                weatherRepository.getDailyForecast(
+                    alertId = 1,
+                    cityId = 1,
+                    latitude = 0.0,
+                    longitude = 0.0,
+                    skipCache = true,
+                )
+            assertThat(fetched).isInstanceOf(ApiResult.Success::class.java)
+
+            val cached =
+                weatherRepository.getDailyForecast(
+                    alertId = 1,
+                    cityId = 1,
+                    latitude = 0.0,
+                    longitude = 0.0,
+                )
+
+            assertThat(cached).isInstanceOf(ApiResult.Success::class.java)
+            assertThat((cached as ApiResult.Success).value.snow.dailyCumulativeSnow)
+                .isEqualTo((fetched as ApiResult.Success).value.snow.dailyCumulativeSnow)
+            assertThat(mockWebServer.requestCount).isEqualTo(1)
+        }
+
+    @Test
+    fun `skipCache requests fresh data every time`() =
+        runTest {
+            repeat(2) {
+                mockWebServer.enqueue(
+                    MockResponse()
+                        .setResponseCode(200)
+                        .setBody(loadJsonFromResources("open-weather-chicago.json")),
+                )
+            }
+
+            repeat(2) {
+                val result =
+                    weatherRepository.getDailyForecast(
+                        alertId = 1,
+                        cityId = 1,
+                        latitude = 0.0,
+                        longitude = 0.0,
+                        skipCache = true,
+                    )
+                assertThat(result).isInstanceOf(ApiResult.Success::class.java)
+            }
+
+            assertThat(mockWebServer.requestCount).isEqualTo(2)
+        }
+
+    @Test
+    fun `provider http failure is surfaced as HttpFailure`() =
+        runTest {
+            mockWebServer.enqueue(MockResponse().setResponseCode(500))
+
+            val result =
+                weatherRepository.getDailyForecast(
+                    alertId = 1,
+                    cityId = 1,
+                    latitude = 0.0,
+                    longitude = 0.0,
+                    skipCache = true,
+                )
+
+            assertThat(result).isInstanceOf(ApiResult.Failure.HttpFailure::class.java)
         }
 
     // Helper method to load JSON from resources using shared utility

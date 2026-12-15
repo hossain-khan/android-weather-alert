@@ -179,7 +179,18 @@ class WeatherCheckWorker
                 }
 
                 is ApiResult.Success -> {
-                    processForecast(configuredAlert, forecastApiResult.value)
+                    try {
+                        processForecast(configuredAlert, forecastApiResult.value)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        // A notification/history failure must not turn a successful fetch into a
+                        // failed alert check.
+                        Timber.tag(WORKER_LOG_TAG).e(
+                            error,
+                            "Failed to process forecast for alert ${configuredAlert.alert.id}.",
+                        )
+                    }
                     AlertCheckOutcome.SUCCESS
                 }
 

@@ -150,6 +150,30 @@ class WeatherCheckWorkerTest {
     }
 
     @Test
+    fun `crossing the threshold records alert history`() {
+        val repository = ScriptedWeatherRepository(successForecast(snowMillimeters = 5.0))
+        val alertId = createAlert(category = WeatherAlertCategory.SNOW_FALL, threshold = 0.5f)
+
+        val result = runBlocking { worker(repository).doWork() }
+
+        assertThat(result).isEqualTo(ListenableWorker.Result.success())
+        val history = runBlocking { database.alertHistoryDao().getAll() }
+        assertThat(history).hasSize(1)
+        assertThat(history.single().alertId).isEqualTo(alertId)
+        assertThat(history.single().weatherValue).isEqualTo(5.0)
+    }
+
+    @Test
+    fun `forecast below the threshold records no history`() {
+        val repository = ScriptedWeatherRepository(successForecast(snowMillimeters = 5.0))
+        createAlert(category = WeatherAlertCategory.SNOW_FALL, threshold = 10.0f)
+
+        runBlocking { worker(repository).doWork() }
+
+        assertThat(runBlocking { database.alertHistoryDao().getTotalCount() }).isEqualTo(0)
+    }
+
+    @Test
     fun `no active alerts results in successful work`() {
         val repository = ScriptedWeatherRepository()
 
@@ -176,6 +200,7 @@ class WeatherCheckWorkerTest {
     private fun createAlert(
         category: WeatherAlertCategory,
         snoozedUntil: Long? = null,
+        threshold: Float = 1_000.0f,
     ): Long =
         runBlocking {
             val cityId = nextCityId++
@@ -198,18 +223,21 @@ class WeatherCheckWorkerTest {
                 Alert(
                     cityId = cityId,
                     alertCategory = category,
-                    // High threshold so the fake forecast never crosses it (no notifications).
-                    threshold = 1_000.0f,
+                    // High default threshold so the fake forecast never crosses it (no notifications).
+                    threshold = threshold,
                     snoozedUntil = snoozedUntil,
                 ),
             )
         }
 
-    private fun successForecast(): ApiResult<AppForecastData, Unit> =
+    private fun successForecast(
+        snowMillimeters: Double = 1.0,
+        rainMillimeters: Double = 2.0,
+    ): ApiResult<AppForecastData, Unit> =
         ApiResult.success(
             AppForecastData(
-                snow = Snow(dailyCumulativeSnow = 1.0),
-                rain = Rain(dailyCumulativeRain = 2.0),
+                snow = Snow(dailyCumulativeSnow = snowMillimeters),
+                rain = Rain(dailyCumulativeRain = rainMillimeters),
                 hourlyPrecipitation = emptyList(),
             ),
         )
