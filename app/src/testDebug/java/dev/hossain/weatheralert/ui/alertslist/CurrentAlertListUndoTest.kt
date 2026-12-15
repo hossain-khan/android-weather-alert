@@ -100,25 +100,20 @@ class CurrentAlertListUndoTest {
     }
 
     @Test
-    fun `two deletes then undo does not throw`() {
+    fun `undo with an out-of-range restore index does not throw`() {
         createAlert(WeatherAlertCategory.SNOW_FALL)
-        createAlert(WeatherAlertCategory.RAIN_FALL)
         val presenter = presenter()
 
         present(presenter)
-        val first = latestState.tiles!![0]
-        val second = latestState.tiles!![1]
+        val tile = latestState.tiles!!.single()
+        // No delete has happened, so the presenter's captured index is still -1. An unclamped
+        // insertion would throw IndexOutOfBoundsException here.
+        val phantom = tile.copy(alertId = 9_999L, cityInfo = "Phantom")
 
-        composeRule.runOnIdle { latestState.eventSink(CurrentWeatherAlertScreen.Event.AlertRemoved(second)) }
-        awaitCondition { latestState.recentlyDeletedAlert?.alertId == second.alertId }
-        composeRule.runOnIdle { latestState.eventSink(CurrentWeatherAlertScreen.Event.AlertRemoved(first)) }
-        awaitCondition { latestState.recentlyDeletedAlert?.alertId == first.alertId }
-        assertThat(latestState.tiles).isEmpty()
+        composeRule.runOnIdle { latestState.eventSink(CurrentWeatherAlertScreen.Event.UndoDelete(phantom)) }
+        awaitCondition { latestState.tiles.orEmpty().size == 2 }
 
-        composeRule.runOnIdle { latestState.eventSink(CurrentWeatherAlertScreen.Event.UndoDelete(second)) }
-        awaitCondition { latestState.tiles?.any { it.alertId == second.alertId } == true }
-
-        assertThat(latestState.tiles!!.map { it.alertId }).contains(second.alertId)
+        assertThat(latestState.tiles!!.map { it.alertId }).contains(phantom.alertId)
     }
 
     /** Waits for state that is produced by the presenter's own coroutines. */
@@ -134,7 +129,8 @@ class CurrentAlertListUndoTest {
                 }
             }
         }
-        composeRule.waitForIdle()
+        // getAlertsWithCities() is a suspending Room query; wait for the tiles it produces.
+        awaitCondition { latestState.tiles.orEmpty().isNotEmpty() }
     }
 
     private fun presenter(): CurrentWeatherAlertPresenter =
