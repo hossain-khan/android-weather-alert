@@ -69,7 +69,8 @@ class CurrentAlertListUndoTest {
 
         alertDao.failDelete = true
         composeRule.runOnIdle { latestState.eventSink(CurrentWeatherAlertScreen.Event.AlertRemoved(tile)) }
-        composeRule.waitForIdle()
+        // The delete runs in the presenter's scope; wait for the failure to be surfaced.
+        awaitCondition { latestState.userMessage != null }
 
         // Previously requireNotNull(weatherTiles) / an unguarded restore could crash here.
         assertThat(latestState.tiles).hasSize(1)
@@ -86,12 +87,13 @@ class CurrentAlertListUndoTest {
         val tile = latestState.tiles!!.single()
 
         composeRule.runOnIdle { latestState.eventSink(CurrentWeatherAlertScreen.Event.AlertRemoved(tile)) }
-        composeRule.waitForIdle()
+        // The tile is removed optimistically; the undo prompt appears once the DB delete finishes.
+        awaitCondition { latestState.recentlyDeletedAlert?.alertId == tile.alertId }
         assertThat(latestState.tiles).isEmpty()
-        assertThat(latestState.recentlyDeletedAlert?.alertId).isEqualTo(tile.alertId)
 
         composeRule.runOnIdle { latestState.eventSink(CurrentWeatherAlertScreen.Event.UndoDelete(tile)) }
-        composeRule.waitForIdle()
+        awaitCondition { latestState.tiles?.any { it.alertId == tile.alertId } == true }
+        awaitCondition { runBlocking { delegateDao.getAll() }.isNotEmpty() }
 
         assertThat(latestState.tiles!!.map { it.alertId }).contains(tile.alertId)
         assertThat(runBlocking { delegateDao.getAll() }).hasSize(1)
@@ -108,15 +110,20 @@ class CurrentAlertListUndoTest {
         val second = latestState.tiles!![1]
 
         composeRule.runOnIdle { latestState.eventSink(CurrentWeatherAlertScreen.Event.AlertRemoved(second)) }
-        composeRule.waitForIdle()
+        awaitCondition { latestState.recentlyDeletedAlert?.alertId == second.alertId }
         composeRule.runOnIdle { latestState.eventSink(CurrentWeatherAlertScreen.Event.AlertRemoved(first)) }
-        composeRule.waitForIdle()
+        awaitCondition { latestState.recentlyDeletedAlert?.alertId == first.alertId }
         assertThat(latestState.tiles).isEmpty()
 
         composeRule.runOnIdle { latestState.eventSink(CurrentWeatherAlertScreen.Event.UndoDelete(second)) }
-        composeRule.waitForIdle()
+        awaitCondition { latestState.tiles?.any { it.alertId == second.alertId } == true }
 
         assertThat(latestState.tiles!!.map { it.alertId }).contains(second.alertId)
+    }
+
+    /** Waits for state that is produced by the presenter's own coroutines. */
+    private fun awaitCondition(condition: () -> Boolean) {
+        composeRule.waitUntil(timeoutMillis = 5_000) { condition() }
     }
 
     private fun present(presenter: CurrentWeatherAlertPresenter) {
