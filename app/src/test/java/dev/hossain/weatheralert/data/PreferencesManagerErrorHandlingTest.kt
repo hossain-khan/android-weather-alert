@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.preferencesOf
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import dev.hossain.weatheralert.datamodel.WeatherForecastService
@@ -12,6 +13,8 @@ import dev.hossain.weatheralert.work.DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Test
@@ -67,6 +70,8 @@ class PreferencesManagerErrorHandlingTest {
         runTest {
             preferencesManager.savePreferredUpdateInterval(0L)
 
+            val rawStoredInterval = context.dataStore.data.first()[UserPreferences.preferredUpdateIntervalKey]
+            assertThat(rawStoredInterval).isEqualTo(DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS)
             assertThat(preferencesManager.preferredUpdateInterval.first())
                 .isEqualTo(DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS)
             assertThat(preferencesManager.preferredUpdateIntervalSync)
@@ -104,5 +109,30 @@ class PreferencesManagerErrorHandlingTest {
 
             assertThat(manager.userApiKey(WeatherForecastService.OPEN_WEATHER_MAP).first()).isNull()
             assertThat(manager.savedApiKey(WeatherForecastService.OPEN_WEATHER_MAP)).isNull()
+        }
+
+    @Test
+    fun dataStoreIOException_retriesAndRecoversForLongLivedCollector() =
+        runTest {
+            var attempts = 0
+            val recoveringDataStore =
+                object : DataStore<Preferences> {
+                    override val data: Flow<Preferences> =
+                        flow {
+                            attempts++
+                            if (attempts == 1) {
+                                throw IOException("Transient read failure")
+                            }
+                            emit(preferencesOf(UserPreferences.lastWeatherCheckTimeKey to 123_456L))
+                        }
+
+                    override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences = emptyPreferences()
+                }
+            val manager = PreferencesManager(recoveringDataStore)
+
+            val emissions = manager.lastWeatherCheckTime.take(2).toList()
+
+            assertThat(emissions).containsExactly(0L, 123_456L).inOrder()
+            assertThat(attempts).isEqualTo(2)
         }
 }

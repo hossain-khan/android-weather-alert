@@ -10,11 +10,13 @@ import dev.hossain.weatheralert.datamodel.WeatherForecastService
 import dev.hossain.weatheralert.work.DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS
 import dev.hossain.weatheralert.work.supportedWeatherUpdateInterval
 import dev.zacsweers.metro.Inject
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.runBlocking
 import timber.log.Timber
 import java.io.IOException
@@ -33,14 +35,29 @@ class PreferencesManager
 
         private val safeDataStoreData: Flow<Preferences>
             get() =
-                dataStore.data.catch { exception ->
-                    if (exception is IOException) {
-                        Timber.e(exception, "Error reading user preferences.")
-                        emit(emptyPreferences())
-                    } else {
-                        throw exception
+                dataStore.data
+                    .retryWhen { cause, attempt ->
+                        if (cause is IOException && attempt < MAX_DATASTORE_RETRIES) {
+                            Timber.e(cause, "Error reading user preferences (attempt ${attempt + 1}).")
+                            emit(emptyPreferences())
+                            delay(DATASTORE_RETRY_DELAY_MS * (attempt + 1))
+                            true
+                        } else {
+                            false
+                        }
+                    }.catch { exception ->
+                        if (exception is IOException) {
+                            Timber.e(exception, "Error reading user preferences after retries.")
+                            emit(emptyPreferences())
+                        } else {
+                            throw exception
+                        }
                     }
-                }
+
+        private companion object {
+            const val MAX_DATASTORE_RETRIES = 3L
+            const val DATASTORE_RETRY_DELAY_MS = 1_000L
+        }
 
         /**
          * This use default weather service provider with the highest API limit and good accuracy.
