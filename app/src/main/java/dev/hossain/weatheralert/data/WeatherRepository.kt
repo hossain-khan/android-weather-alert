@@ -302,6 +302,7 @@ class WeatherRepositoryImpl
                 openMeteoService.getWeatherForecast(
                     latitude = latitude.toFloat(),
                     longitude = longitude.toFloat(),
+                    clock = clockProvider.getClock(),
                 )
             }.onSuccess {
                 cacheCityForecastData(alertId, cityId, weatherForecastService, it.appForecastData)

@@ -8,6 +8,7 @@ import com.openmeteo.api.common.units.TemperatureUnit
 import com.openmeteo.api.model.OpenMeteoForecastResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.time.Clock
 
 /**
  * Service to interact with OpenMeteo API.
@@ -19,6 +20,7 @@ interface OpenMeteoService {
     suspend fun getWeatherForecast(
         latitude: Float,
         longitude: Float,
+        clock: Clock,
     ): OpenMeteoForecastResponse
 }
 
@@ -27,6 +29,7 @@ class OpenMeteoServiceImpl constructor() : OpenMeteoService {
     override suspend fun getWeatherForecast(
         latitude: Float,
         longitude: Float,
+        clock: Clock,
     ): OpenMeteoForecastResponse =
         withContext(Dispatchers.IO) {
             val om =
@@ -57,7 +60,7 @@ class OpenMeteoServiceImpl constructor() : OpenMeteoService {
                     buildOpenMeteoForecastData(
                         latitude = latitude.toDouble(),
                         longitude = longitude.toDouble(),
-                        currentTimeMillis = System.currentTimeMillis(),
+                        currentTimeMillis = clock.millis(),
                         hourly = hourlyValues,
                     ),
             )
