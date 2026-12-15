@@ -5,6 +5,7 @@ import dev.hossain.weatheralert.datamodel.CUMULATIVE_DATA_HOURS_24
 import dev.hossain.weatheralert.datamodel.HourlyPrecipitation
 import dev.hossain.weatheralert.datamodel.Rain
 import dev.hossain.weatheralert.datamodel.Snow
+import dev.hossain.weatheralert.datamodel.centimetersToMillimeters
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -36,7 +37,7 @@ private fun ForecastDay.toHourlyPrecipitation(currentTimeSeconds: Long): List<Ho
                     .toOffsetDateTime()
                     .toString(),
             rain = it.precipMm,
-            snow = it.snowCm * 10.0,
+            snow = it.snowCm.centimetersToMillimeters(),
         )
     }
 
@@ -47,7 +48,7 @@ private fun Forecast.toSnow(nextHourlyPrecipitation: List<HourlyPrecipitation>):
             .getOrNull(1)
             ?.day
             ?.totalSnowCm
-            ?.times(10.0) ?: 0.0
+            ?.centimetersToMillimeters() ?: 0.0
     return Snow(
         dailyCumulativeSnow = dailyCumulativeSnow,
         nextDaySnow = nextDaySnow,

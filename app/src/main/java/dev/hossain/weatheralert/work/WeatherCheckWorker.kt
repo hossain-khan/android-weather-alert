@@ -77,7 +77,9 @@ class WeatherCheckWorker
 
                 when (forecastApiResult) {
                     is ApiResult.Success -> {
-                        // Check if thresholds are exceeded
+                        // Prefer the next-24h cumulative forecast; fall back to tomorrow's
+                        // forecast when the next 24 hours are dry for that precipitation type.
+                        // Both values are canonical millimetres (see AppForecastData).
                         val snowTomorrow =
                             when {
                                 forecastApiResult.value.snow.dailyCumulativeSnow > 0.0 -> {

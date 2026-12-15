@@ -36,12 +36,13 @@ class WeatherResponseConverterTest {
 
         assertThat(result.latitude).isEqualTo(42.3478)
         assertThat(result.longitude).isEqualTo(-71.0466)
-        assertThat(result.snow.dailyCumulativeSnow).isEqualTo(21.59)
-        assertThat(result.snow.nextDaySnow).isEqualTo(0.0)
+        assertThat(result.snow.dailyCumulativeSnow).isWithin(0.001).of(215.9)
+        assertThat(result.snow.nextDaySnow).isWithin(0.001).of(215.9)
         assertThat(result.snow.weeklyCumulativeSnow).isEqualTo(0.0)
         assertThat(result.rain.dailyCumulativeRain).isEqualTo(0.0)
         assertThat(result.rain.nextDayRain).isEqualTo(0.0)
         assertThat(result.rain.weeklyCumulativeRain).isEqualTo(0.0)
+        assertThat(result.hourlyPrecipitation.sumOf { it.snow }).isWithin(0.001).of(215.9)
     }
 
     @Test
@@ -65,12 +66,13 @@ class WeatherResponseConverterTest {
 
         assertThat(result.latitude).isEqualTo(43.9)
         assertThat(result.longitude).isEqualTo(-78.85)
-        assertThat(result.snow.dailyCumulativeSnow).isEqualTo(55.040000000000006)
-        assertThat(result.snow.nextDaySnow).isEqualTo(0.0)
+        assertThat(result.snow.dailyCumulativeSnow).isWithin(0.001).of(550.4)
+        assertThat(result.snow.nextDaySnow).isWithin(0.001).of(369.7)
         assertThat(result.snow.weeklyCumulativeSnow).isEqualTo(0.0)
         assertThat(result.rain.dailyCumulativeRain).isEqualTo(0.0)
         assertThat(result.rain.nextDayRain).isEqualTo(0.0)
         assertThat(result.rain.weeklyCumulativeRain).isEqualTo(0.0)
+        assertThat(result.hourlyPrecipitation.sumOf { it.snow }).isWithin(0.001).of(776.8)
     }
 
     @Test

@@ -36,12 +36,14 @@ class WeatherForecastConverterTest {
 
         assertThat(result.latitude).isEqualTo(43.9319)
         assertThat(result.longitude).isEqualTo(-78.851)
-        assertThat(result.snow.dailyCumulativeSnow).isEqualTo(38.7)
-        assertThat(result.snow.nextDaySnow).isEqualTo(2.06)
+        assertThat(result.snow.dailyCumulativeSnow).isWithin(0.001).of(3.87)
+        assertThat(result.snow.nextDaySnow).isEqualTo(2.07)
         assertThat(result.snow.weeklyCumulativeSnow).isEqualTo(0.0)
         assertThat(result.rain.dailyCumulativeRain).isEqualTo(0.0)
         assertThat(result.rain.nextDayRain).isEqualTo(0.0)
         assertThat(result.rain.weeklyCumulativeRain).isEqualTo(0.0)
+        // Metric snow.1h is already millimetres; it must not be multiplied by 10.
+        assertThat(result.hourlyPrecipitation.sumOf { it.snow }).isWithin(0.001).of(4.03)
     }
 
     @Test
@@ -73,7 +75,7 @@ class WeatherForecastConverterTest {
         assertThat(result.snow.nextDaySnow).isEqualTo(0.0)
         assertThat(result.snow.weeklyCumulativeSnow).isEqualTo(0.0)
         assertThat(result.rain.dailyCumulativeRain).isEqualTo(8.85)
-        assertThat(result.rain.nextDayRain).isEqualTo(10.64)
+        assertThat(result.rain.nextDayRain).isEqualTo(0.0)
         assertThat(result.rain.weeklyCumulativeRain).isEqualTo(0.0)
     }
 
@@ -105,7 +107,7 @@ class WeatherForecastConverterTest {
         assertThat(result.snow.nextDaySnow).isEqualTo(0.0)
         assertThat(result.snow.weeklyCumulativeSnow).isEqualTo(0.0)
         assertThat(result.rain.dailyCumulativeRain).isEqualTo(0.87)
-        assertThat(result.rain.nextDayRain).isEqualTo(0.87)
+        assertThat(result.rain.nextDayRain).isEqualTo(0.0)
         assertThat(result.rain.weeklyCumulativeRain).isEqualTo(0.0)
     }
 

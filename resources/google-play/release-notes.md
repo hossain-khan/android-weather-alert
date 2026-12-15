@@ -13,6 +13,7 @@
 ## Weather Alert v2.X
 
 ### What's new
+* Fixed inconsistent precipitation units and next-day handling across weather providers. Snow and rain thresholds are now interpreted consistently in millimetres, so existing alerts may behave differently after upgrading.
 * Update libraries and dependencies to latest available versions
 * Minor bug fixes and stability improvements
 

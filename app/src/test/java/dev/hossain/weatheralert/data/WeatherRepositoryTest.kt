@@ -256,7 +256,7 @@ class WeatherRepositoryTest {
             val forecast: AppForecastData = (result as ApiResult.Success).value
             assertThat(forecast.latitude).isEqualTo(38.4685)
             assertThat(forecast.longitude).isEqualTo(-100.9596)
-            assertThat(forecast.snow.dailyCumulativeSnow).isEqualTo(10.999999999999998)
+            assertThat(forecast.snow.dailyCumulativeSnow).isWithin(0.001).of(1.1)
         }
 
     @Test
@@ -279,7 +279,7 @@ class WeatherRepositoryTest {
             val forecast: AppForecastData = (result as ApiResult.Success).value
             assertThat(forecast.latitude).isEqualTo(38.6289)
             assertThat(forecast.longitude).isEqualTo(-90.2546)
-            assertThat(forecast.snow.dailyCumulativeSnow).isEqualTo(271.3)
+            assertThat(forecast.snow.dailyCumulativeSnow).isWithin(0.001).of(27.13)
         }
 
     @Test
@@ -352,8 +352,8 @@ class WeatherRepositoryTest {
             val forecast: AppForecastData = (result as ApiResult.Success).value
             assertThat(forecast.latitude).isEqualTo(43.9)
             assertThat(forecast.longitude).isEqualTo(-78.85)
-            assertThat(forecast.snow.dailyCumulativeSnow).isEqualTo(58.9)
-            assertThat(forecast.snow.nextDaySnow).isEqualTo(3.07)
+            assertThat(forecast.snow.dailyCumulativeSnow).isWithin(0.001).of(5.89)
+            assertThat(forecast.snow.nextDaySnow).isWithin(0.001).of(3.71)
             assertThat(forecast.rain.dailyCumulativeRain).isEqualTo(0.0)
             assertThat(forecast.rain.nextDayRain).isEqualTo(0.0)
         }
