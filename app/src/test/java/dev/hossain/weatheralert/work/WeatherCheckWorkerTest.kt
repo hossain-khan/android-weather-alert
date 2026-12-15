@@ -17,6 +17,7 @@ import dev.hossain.weatheralert.datamodel.WeatherForecastService
 import dev.hossain.weatheralert.db.Alert
 import dev.hossain.weatheralert.db.AppDatabase
 import dev.hossain.weatheralert.db.City
+import dev.hossain.weatheralert.db.CityForecast
 import dev.hossain.weatheralert.di.buildAppDatabase
 import dev.hossain.weatheralert.util.Analytics
 import kotlinx.coroutines.flow.first
@@ -150,6 +151,24 @@ class WeatherCheckWorkerTest {
     }
 
     @Test
+    fun `failures are attributed to the active provider, not the cached one`() {
+        val repository = ScriptedWeatherRepository(httpFailure())
+        // The alert was cached with OpenWeather, but the user switched to Tomorrow.io.
+        createAlert(
+            category = WeatherAlertCategory.SNOW_FALL,
+            cachedForecastService = WeatherForecastService.OPEN_WEATHER_MAP,
+        )
+        runBlocking { preferencesManager.savePreferredWeatherService(WeatherForecastService.TOMORROW_IO) }
+
+        val result = runBlocking { worker(repository).doWork() }
+
+        assertThat(result).isEqualTo(ListenableWorker.Result.retry())
+        // The repository fetched with Tomorrow.io, so analytics must not report OpenWeather.
+        assertThat(analytics.failures.map { it.first })
+            .containsExactly(WeatherForecastService.TOMORROW_IO)
+    }
+
+    @Test
     fun `crossing the threshold records alert history`() {
         val repository = ScriptedWeatherRepository(successForecast(snowMillimeters = 5.0))
         val alertId = createAlert(category = WeatherAlertCategory.SNOW_FALL, threshold = 0.5f)
@@ -201,6 +220,7 @@ class WeatherCheckWorkerTest {
         category: WeatherAlertCategory,
         snoozedUntil: Long? = null,
         threshold: Float = 1_000.0f,
+        cachedForecastService: WeatherForecastService? = null,
     ): Long =
         runBlocking {
             val cityId = nextCityId++
@@ -219,15 +239,33 @@ class WeatherCheckWorkerTest {
                     id = cityId,
                 ),
             )
-            database.alertDao().insertAlert(
-                Alert(
-                    cityId = cityId,
-                    alertCategory = category,
-                    // High default threshold so the fake forecast never crosses it (no notifications).
-                    threshold = threshold,
-                    snoozedUntil = snoozedUntil,
-                ),
-            )
+            val alertId =
+                database.alertDao().insertAlert(
+                    Alert(
+                        cityId = cityId,
+                        alertCategory = category,
+                        // High default threshold so the fake forecast never crosses it (no notifications).
+                        threshold = threshold,
+                        snoozedUntil = snoozedUntil,
+                    ),
+                )
+            cachedForecastService?.let { service ->
+                database.forecastDao().insertCityForecast(
+                    CityForecast(
+                        alertId = alertId,
+                        cityId = cityId,
+                        latitude = 43.6532,
+                        longitude = -79.3832,
+                        dailyCumulativeSnow = 0.0,
+                        nextDaySnow = 0.0,
+                        dailyCumulativeRain = 0.0,
+                        nextDayRain = 0.0,
+                        forecastSourceService = service,
+                        hourlyPrecipitation = emptyList(),
+                    ),
+                )
+            }
+            alertId
         }
 
     private fun successForecast(

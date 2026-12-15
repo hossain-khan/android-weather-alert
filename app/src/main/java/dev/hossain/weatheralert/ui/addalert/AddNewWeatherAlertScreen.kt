@@ -81,6 +81,7 @@ import com.slack.circuit.runtime.presenter.Presenter
 import com.slack.circuit.runtime.screen.Screen
 import com.slack.circuitx.effects.LaunchedImpressionEffect
 import com.slack.eithernet.ApiResult
+import com.weatherapi.api.WeatherApiService
 import dev.hossain.weatheralert.R
 import dev.hossain.weatheralert.data.DEFAULT_RAIN_THRESHOLD
 import dev.hossain.weatheralert.data.DEFAULT_SNOW_THRESHOLD
@@ -346,20 +347,18 @@ class AddWeatherAlertPresenter
                 }
             }
 
-            return when (code) {
-                OpenWeatherService.ERROR_HTTP_UNAUTHORIZED,
-                TomorrowIoService.ERROR_HTTP_FORBIDDEN,
-                -> {
-                    addKeySnackbar(
-                        "The weather API is likely exhausted or not active. Please add your own API key.",
-                    )
+            return when {
+                isApiKeyRecoverableHttpFailure(apiService, code) -> {
+                    val message =
+                        if (code == OpenWeatherService.ERROR_HTTP_TOO_MANY_REQUESTS) {
+                            "This public API key's rate limit has been exceeded. Please add your own API key."
+                        } else {
+                            "The weather API is likely exhausted or not active. Please add your own API key."
+                        }
+                    addKeySnackbar(message)
                 }
 
-                OpenWeatherService.ERROR_HTTP_TOO_MANY_REQUESTS -> {
-                    addKeySnackbar("This public API key's rate limit has been exceeded. Please add your own API key.")
-                }
-
-                OpenWeatherService.ERROR_HTTP_NOT_FOUND -> {
+                code == OpenWeatherService.ERROR_HTTP_NOT_FOUND -> {
                     SnackbarData(
                         message =
                             "The weather API is unable to find a forecast for the city you have selected. " +
@@ -779,6 +778,35 @@ fun EditableCityInputDropdownMenu(
         }
     }
 }
+
+/**
+ * Whether an HTTP failure means the user can recover by supplying their own API key.
+ *
+ * Each provider signals an exhausted/invalid key differently, so the mapping is provider-aware.
+ */
+internal fun isApiKeyRecoverableHttpFailure(
+    service: WeatherForecastService?,
+    code: Int,
+): Boolean =
+    when (service) {
+        WeatherForecastService.OPEN_WEATHER_MAP -> {
+            code == OpenWeatherService.ERROR_HTTP_UNAUTHORIZED ||
+                code == OpenWeatherService.ERROR_HTTP_TOO_MANY_REQUESTS
+        }
+
+        WeatherForecastService.TOMORROW_IO -> {
+            code == TomorrowIoService.ERROR_HTTP_FORBIDDEN
+        }
+
+        WeatherForecastService.WEATHER_API -> {
+            code == WeatherApiService.ERROR_HTTP_UNAUTHORIZED ||
+                code == WeatherApiService.ERROR_HTTP_FORBIDDEN
+        }
+
+        WeatherForecastService.OPEN_METEO, null -> {
+            false
+        }
+    }
 
 private fun requiresNotificationPermission() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 

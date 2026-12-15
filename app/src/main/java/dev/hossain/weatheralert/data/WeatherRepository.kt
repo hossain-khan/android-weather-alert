@@ -5,7 +5,6 @@ import com.openmeteo.api.model.OpenMeteoForecastResponse
 import com.slack.eithernet.ApiResult
 import com.slack.eithernet.exceptionOrNull
 import com.weatherapi.api.WeatherApiService
-import dev.hossain.weatheralert.BuildConfig
 import dev.hossain.weatheralert.datamodel.AppForecastData
 import dev.hossain.weatheralert.datamodel.Rain
 import dev.hossain.weatheralert.datamodel.Snow
@@ -100,7 +99,9 @@ class WeatherRepositoryImpl
                     cityId,
                     skipCache,
                 )
-                loadForecastFromNetwork(cityForecast?.forecastSourceService, latitude, longitude, alertId, cityId)
+                // The active provider wins over the cached forecast's provider: changing the
+                // selection in Settings must affect existing alerts on their next check.
+                loadForecastFromNetwork(activeWeatherService.selectedService(), latitude, longitude, alertId, cityId)
             }
         }
 
@@ -165,6 +166,38 @@ class WeatherRepositoryImpl
                                         apiResult.code,
                                         apiResult.error?.message,
                                     )
+                                }
+
+                                is ApiResult.Failure.NetworkFailure -> {
+                                    ApiResult.networkFailure(apiResult.error)
+                                }
+
+                                is ApiResult.Failure.UnknownFailure -> {
+                                    ApiResult.unknownFailure(apiResult.error)
+                                }
+                            }
+                        }
+                }
+
+                WeatherForecastService.WEATHER_API -> {
+                    weatherApiService
+                        .getForecastWeather(
+                            apiKey = apiKey,
+                            // Use New York City coordinates for basic API key validation.
+                            location = "40.7235827,-73.985626",
+                        ).let { apiResult ->
+                            return when (apiResult) {
+                                is ApiResult.Success -> {
+                                    ApiResult.success(true)
+                                }
+
+                                is ApiResult.Failure.ApiFailure -> {
+                                    // WeatherAPI reports failures without a typed error payload.
+                                    ApiResult.apiFailure("WeatherAPI rejected the key or request")
+                                }
+
+                                is ApiResult.Failure.HttpFailure -> {
+                                    ApiResult.httpFailure(apiResult.code)
                                 }
 
                                 is ApiResult.Failure.NetworkFailure -> {
@@ -325,7 +358,7 @@ class WeatherRepositoryImpl
         ): ApiResult<AppForecastData, Unit> {
             val apiResult =
                 weatherApiService.getForecastWeather(
-                    apiKey = BuildConfig.WEATHERAPI_API_KEY,
+                    apiKey = apiKeyProvider.apiKey(WeatherForecastService.WEATHER_API),
                     location = "$latitude,$longitude",
                 )
             return when (apiResult) {

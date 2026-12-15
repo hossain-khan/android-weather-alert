@@ -102,8 +102,10 @@ internal fun WeatherForecastService.serviceConfig(): WeatherServiceConfig =
                 description = "Free API service with high limit.",
                 apiServiceUrl = "https://www.weatherapi.com/docs/",
                 apiServiceUrlLabel = "weatherapi.com",
-                apiExhaustedMessage = "Not applicable for WeatherAPI.",
-                apiFormatGuide = "Not applicable.",
+                apiExhaustedMessage =
+                    "Unfortunately, the API key provided with the app has been exhausted.\n\n" +
+                        "To continue to use this app, you need to provide your own API key from WeatherAPI.",
+                apiFormatGuide = "API key should be 32 characters long and contain only hexadecimal characters.",
                 apiServiceProductName = "WeatherAPI",
             )
         }

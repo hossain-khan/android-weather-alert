@@ -51,6 +51,11 @@ object UserPreferences {
     val tomorrowIoServiceApiKey = stringPreferencesKey("tomorrow_io_weather_service_api_key")
 
     /**
+     * Preference key for WeatherAPI key provided by user.
+     */
+    val weatherApiServiceApiKey = stringPreferencesKey("weather_api_service_api_key")
+
+    /**
      * Key for storing user preferred weather service provider.
      */
     val preferredWeatherServiceKey = stringPreferencesKey("user_preferred_weather_service_key")

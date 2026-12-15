@@ -84,18 +84,17 @@ class ApiKeyProviderTest {
         assertThat(isValid).isTrue()
     }
 
-    // WeatherAPI key validation tests (no API key required)
+    // WeatherAPI key validation tests
     @Test
-    fun isValidKey_returnsTrueForWeatherApiWithAnyKey() {
-        val anyKey = "anyKey"
-        val isValid = apiKeyImpl.isValidKey(WeatherForecastService.WEATHER_API, anyKey)
-        assertThat(isValid).isTrue()
+    fun isValidKey_returnsTrueForValid32CharHexWeatherApiKey() {
+        val validKey = "dccaeb06dd9f2cf5f8204df0f1428049"
+        assertThat(apiKeyImpl.isValidKey(WeatherForecastService.WEATHER_API, validKey)).isTrue()
     }
 
     @Test
-    fun isValidKey_returnsTrueForWeatherApiWithEmptyKey() {
-        val isValid = apiKeyImpl.isValidKey(WeatherForecastService.WEATHER_API, "")
-        assertThat(isValid).isTrue()
+    fun isValidKey_returnsFalseForInvalidWeatherApiKey() {
+        assertThat(apiKeyImpl.isValidKey(WeatherForecastService.WEATHER_API, "invalidKey")).isFalse()
+        assertThat(apiKeyImpl.isValidKey(WeatherForecastService.WEATHER_API, "")).isFalse()
     }
 
     // hasUserProvidedApiKey tests
@@ -134,10 +133,20 @@ class ApiKeyProviderTest {
         }
 
     @Test
-    fun hasUserProvidedApiKey_returnsFalseForWeatherApi() =
+    fun hasUserProvidedApiKey_returnsTrueWhenUserProvidedWeatherApiKey() =
         runTest {
-            val hasUserProvidedKey = apiKeyImpl.hasUserProvidedApiKey(WeatherForecastService.WEATHER_API)
-            assertThat(hasUserProvidedKey).isFalse()
+            preferencesManager.saveUserApiKey(WeatherForecastService.WEATHER_API, "userProvidedWeatherKey")
+
+            assertThat(apiKeyImpl.hasUserProvidedApiKey(WeatherForecastService.WEATHER_API)).isTrue()
+        }
+
+    @Test
+    fun hasUserProvidedApiKey_returnsFalseAfterWeatherApiKeyRemoved() =
+        runTest {
+            preferencesManager.saveUserApiKey(WeatherForecastService.WEATHER_API, "userProvidedWeatherKey")
+            preferencesManager.removeApiKey(WeatherForecastService.WEATHER_API)
+
+            assertThat(apiKeyImpl.hasUserProvidedApiKey(WeatherForecastService.WEATHER_API)).isFalse()
         }
 
     // apiKey tests
@@ -149,9 +158,19 @@ class ApiKeyProviderTest {
         }
 
     @Test
-    fun apiKey_returnsEmptyStringForWeatherApi() =
+    fun apiKey_returnsUserKeyForWeatherApi() =
         runTest {
-            val apiKey = apiKeyImpl.apiKey(WeatherForecastService.WEATHER_API)
-            assertThat(apiKey).isEmpty()
+            preferencesManager.saveUserApiKey(WeatherForecastService.WEATHER_API, "userProvidedWeatherKey")
+
+            assertThat(apiKeyImpl.apiKey(WeatherForecastService.WEATHER_API)).isEqualTo("userProvidedWeatherKey")
+        }
+
+    @Test
+    fun apiKey_fallsBackToBundledWeatherApiKey() =
+        runTest {
+            preferencesManager.removeApiKey(WeatherForecastService.WEATHER_API)
+
+            assertThat(apiKeyImpl.apiKey(WeatherForecastService.WEATHER_API))
+                .isEqualTo(dev.hossain.weatheralert.BuildConfig.WEATHERAPI_API_KEY)
         }
 }

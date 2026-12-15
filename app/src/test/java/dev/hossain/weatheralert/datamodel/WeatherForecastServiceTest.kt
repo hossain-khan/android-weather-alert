@@ -23,8 +23,9 @@ class WeatherForecastServiceTest {
     }
 
     @Test
-    fun `WEATHER_API requiresApiKey is false`() {
-        assertThat(WeatherForecastService.WEATHER_API.requiresApiKey).isFalse()
+    fun `WEATHER_API requiresApiKey is true`() {
+        // Ships with a bundled key, but users may add their own once it is rate limited.
+        assertThat(WeatherForecastService.WEATHER_API.requiresApiKey).isTrue()
     }
 
     @Test
@@ -57,20 +58,18 @@ class WeatherForecastServiceTest {
     }
 
     @Test
-    fun `services requiring API key are OPEN_WEATHER_MAP and TOMORROW_IO`() {
+    fun `services requiring API key are OPEN_WEATHER_MAP, TOMORROW_IO and WEATHER_API`() {
         val servicesRequiringKey = WeatherForecastService.entries.filter { it.requiresApiKey }
         assertThat(servicesRequiringKey).containsExactly(
             WeatherForecastService.OPEN_WEATHER_MAP,
             WeatherForecastService.TOMORROW_IO,
+            WeatherForecastService.WEATHER_API,
         )
     }
 
     @Test
-    fun `services not requiring API key are OPEN_METEO and WEATHER_API`() {
+    fun `services not requiring API key are OPEN_METEO only`() {
         val servicesNotRequiringKey = WeatherForecastService.entries.filter { !it.requiresApiKey }
-        assertThat(servicesNotRequiringKey).containsExactly(
-            WeatherForecastService.OPEN_METEO,
-            WeatherForecastService.WEATHER_API,
-        )
+        assertThat(servicesNotRequiringKey).containsExactly(WeatherForecastService.OPEN_METEO)
     }
 }

@@ -6,6 +6,18 @@ import retrofit2.http.GET
 import retrofit2.http.Query
 
 interface WeatherApiService {
+    companion object {
+        /**
+         * WeatherAPI returns 401 for an invalid API key.
+         */
+        const val ERROR_HTTP_UNAUTHORIZED = 401
+
+        /**
+         * WeatherAPI returns 403 when the key is disabled or has exceeded its quota.
+         */
+        const val ERROR_HTTP_FORBIDDEN = 403
+    }
+
     /**
      * Fetches the weather forecast data.
      *

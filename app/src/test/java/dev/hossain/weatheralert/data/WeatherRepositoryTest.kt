@@ -444,6 +444,75 @@ class WeatherRepositoryTest {
         }
 
     @Test
+    fun `switching provider affects alerts that already have a cached forecast`() =
+        runTest {
+            // Cache a forecast with the OpenWeather provider.
+            mockWebServer.enqueue(
+                MockResponse()
+                    .setResponseCode(200)
+                    .setBody(loadJsonFromResources("open-weather-chicago.json")),
+            )
+            val cached =
+                weatherRepository.getDailyForecast(
+                    alertId = 1,
+                    cityId = 1,
+                    latitude = 0.0,
+                    longitude = 0.0,
+                    skipCache = true,
+                )
+            assertThat(cached).isInstanceOf(ApiResult.Success::class.java)
+
+            // The user switches provider in Settings.
+            preferencesManager.savePreferredWeatherService(WeatherForecastService.WEATHER_API)
+            mockWebServer.enqueue(
+                MockResponse()
+                    .setResponseCode(200)
+                    .setBody(loadJsonFromResources("weatherapi-oshawa-2025-02-12-lots-of-snow.json")),
+            )
+
+            val switched =
+                weatherRepository.getDailyForecast(
+                    alertId = 1,
+                    cityId = 1,
+                    latitude = 0.0,
+                    longitude = 0.0,
+                    skipCache = true,
+                )
+
+            // Previously the cached forecast's provider won and OpenWeather was called again.
+            assertThat(switched).isInstanceOf(ApiResult.Success::class.java)
+            mockWebServer.takeRequest() // OpenWeather
+            val switchedRequest = mockWebServer.takeRequest()
+            assertThat(switchedRequest.path).contains("forecast.json")
+        }
+
+    @Test
+    fun `weather api uses the user provided key`() =
+        runTest {
+            val userKey = "0123456789abcdef0123456789abcdef"
+            preferencesManager.saveUserApiKey(WeatherForecastService.WEATHER_API, userKey)
+            preferencesManager.savePreferredWeatherService(WeatherForecastService.WEATHER_API)
+            mockWebServer.enqueue(
+                MockResponse()
+                    .setResponseCode(200)
+                    .setBody(loadJsonFromResources("weatherapi-oshawa-2025-02-12-lots-of-snow.json")),
+            )
+
+            val result =
+                weatherRepository.getDailyForecast(
+                    alertId = 1,
+                    cityId = 1,
+                    latitude = 0.0,
+                    longitude = 0.0,
+                    skipCache = true,
+                )
+
+            assertThat(result).isInstanceOf(ApiResult.Success::class.java)
+            // Previously BuildConfig.WEATHERAPI_API_KEY was always used.
+            assertThat(mockWebServer.takeRequest().requestUrl?.queryParameter("key")).isEqualTo(userKey)
+        }
+
+    @Test
     fun `provider http failure is surfaced as HttpFailure`() =
         runTest {
             mockWebServer.enqueue(MockResponse().setResponseCode(500))

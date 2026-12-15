@@ -52,6 +52,10 @@ enum class WeatherForecastService(
     /**
      * WeatherAPI API for weather forecast. (Yes, very generic name for the product)
      * - https://www.weatherapi.com/docs/
+     *
+     * Ships with a bundled key, but users can add their own once that key hits its rate limit.
      */
-    WEATHER_API,
+    WEATHER_API(
+        requiresApiKey = true,
+    ),
 }

@@ -141,7 +141,9 @@ class WeatherCheckWorker
             activeWeatherService: WeatherForecastService,
         ): AlertCheckOutcome {
             val cachedForecastService = configuredAlert.latestCityForecast()?.forecastSourceService
-            val alertWeatherService = cachedForecastService ?: activeWeatherService
+            // The repository fetches with the active provider, so failures must be attributed to
+            // it - the cached provider is only metadata and can be stale after a Settings change.
+            val alertWeatherService = activeWeatherService
             if (cachedForecastService == null) {
                 // Newly created/restored alerts may not have a cached forecast yet; the fetch
                 // below creates it. This used to throw via requireNotNull().
@@ -150,6 +152,13 @@ class WeatherCheckWorker
                     configuredAlert.alert.id,
                     configuredAlert.city.cityName,
                     alertWeatherService,
+                )
+            } else if (cachedForecastService != alertWeatherService) {
+                Timber.tag(WORKER_LOG_TAG).d(
+                    "Provider changed from %s to %s for alert %s.",
+                    cachedForecastService,
+                    alertWeatherService,
+                    configuredAlert.alert.id,
                 )
             }
 
