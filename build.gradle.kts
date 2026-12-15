@@ -116,5 +116,14 @@ subprojects {
             freeCompilerArgs.add("-Xannotation-default-target=param-property")
         }
     }
+
+    // Robolectric resolves android-all runtime jars at test time, outside Gradle's
+    // dependency resolution. Point every module at the Maven Central mirror.
+    tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+        systemProperty(
+            "robolectric.dependency.repo.url",
+            "https://maven-central.storage-download.googleapis.com/maven2",
+        )
+    }
 }
 
