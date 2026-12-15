@@ -116,6 +116,7 @@ class PreferencesManager
                     when (service) {
                         WeatherForecastService.OPEN_WEATHER_MAP -> preferences[UserPreferences.openWeatherServiceApiKey]
                         WeatherForecastService.TOMORROW_IO -> preferences[UserPreferences.tomorrowIoServiceApiKey]
+                        WeatherForecastService.WEATHER_API -> preferences[UserPreferences.weatherApiServiceApiKey]
                         else -> throw IllegalStateException("No API key needed for $service")
                     }
                 }
@@ -136,6 +137,7 @@ class PreferencesManager
                 when (service) {
                     WeatherForecastService.OPEN_WEATHER_MAP -> preferences[UserPreferences.openWeatherServiceApiKey] = apiKey
                     WeatherForecastService.TOMORROW_IO -> preferences[UserPreferences.tomorrowIoServiceApiKey] = apiKey
+                    WeatherForecastService.WEATHER_API -> preferences[UserPreferences.weatherApiServiceApiKey] = apiKey
                     else -> throw IllegalStateException("No API key needed for $service")
                 }
             }
@@ -148,6 +150,7 @@ class PreferencesManager
             dataStore.edit { preferences: MutablePreferences ->
                 preferences.remove(UserPreferences.openWeatherServiceApiKey)
                 preferences.remove(UserPreferences.tomorrowIoServiceApiKey)
+                preferences.remove(UserPreferences.weatherApiServiceApiKey)
             }
         }
 
@@ -165,6 +168,12 @@ class PreferencesManager
                 WeatherForecastService.TOMORROW_IO -> {
                     dataStore.edit { preferences: MutablePreferences ->
                         preferences.remove(UserPreferences.tomorrowIoServiceApiKey)
+                    }
+                }
+
+                WeatherForecastService.WEATHER_API -> {
+                    dataStore.edit { preferences: MutablePreferences ->
+                        preferences.remove(UserPreferences.weatherApiServiceApiKey)
                     }
                 }
 

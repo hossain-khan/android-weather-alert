@@ -63,8 +63,8 @@ class ApiKeyProviderImpl
                 }
 
                 WeatherForecastService.WEATHER_API -> {
-                    Timber.w("No API key required for $weatherForecastService")
-                    ""
+                    // Bundled key by default; users can add their own when it is rate limited.
+                    preferencesManager.savedApiKey(weatherForecastService) ?: BuildConfig.WEATHERAPI_API_KEY
                 }
             }
 
@@ -87,8 +87,8 @@ class ApiKeyProviderImpl
                 }
 
                 WeatherForecastService.WEATHER_API -> {
-                    Timber.w("No API key required for $weatherForecastService")
-                    true
+                    // WeatherAPI keys are 32 hexadecimal characters.
+                    apiKey.matches(Regex("^[a-fA-F0-9]{32}$"))
                 }
             }
 
@@ -98,7 +98,7 @@ class ApiKeyProviderImpl
                 WeatherForecastService.OPEN_WEATHER_MAP -> apiKey.isNotEmpty() && apiKey != BuildConfig.OPEN_WEATHER_API_KEY
                 WeatherForecastService.TOMORROW_IO -> apiKey.isNotEmpty() && apiKey != BuildConfig.TOMORROW_IO_API_KEY
                 WeatherForecastService.OPEN_METEO -> false
-                WeatherForecastService.WEATHER_API -> false
+                WeatherForecastService.WEATHER_API -> apiKey.isNotEmpty() && apiKey != BuildConfig.WEATHERAPI_API_KEY
             }
         }
     }
