@@ -4,120 +4,302 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker
 import androidx.work.testing.TestListenableWorkerBuilder
-import com.google.firebase.FirebaseApp
+import com.google.common.truth.Truth.assertThat
+import com.slack.circuit.runtime.screen.Screen
+import com.slack.eithernet.ApiResult
 import dev.hossain.weatheralert.data.PreferencesManager
 import dev.hossain.weatheralert.data.WeatherRepository
-import dev.hossain.weatheralert.db.AlertDao
-import dev.hossain.weatheralert.db.AlertHistoryDao
+import dev.hossain.weatheralert.datamodel.AppForecastData
+import dev.hossain.weatheralert.datamodel.Rain
+import dev.hossain.weatheralert.datamodel.Snow
+import dev.hossain.weatheralert.datamodel.WeatherAlertCategory
+import dev.hossain.weatheralert.datamodel.WeatherForecastService
+import dev.hossain.weatheralert.db.Alert
 import dev.hossain.weatheralert.db.AppDatabase
-import dev.hossain.weatheralert.di.NetworkBindings
-import dev.hossain.weatheralert.test.TestUtils
+import dev.hossain.weatheralert.db.City
+import dev.hossain.weatheralert.di.buildAppDatabase
 import dev.hossain.weatheralert.util.Analytics
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
-import org.hamcrest.CoreMatchers.notNullValue
-import org.hamcrest.MatcherAssert.assertThat
 import org.junit.After
 import org.junit.Before
-import org.junit.Ignore
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.IOException
-import javax.inject.Inject
+import kotlin.reflect.KClass
 
-@Ignore("Will fix it later after metro migration")
+/**
+ * Verifies [WeatherCheckWorker] failure isolation and WorkManager result semantics.
+ *
+ * A provider error for one city must not skip the remaining cities, and a failed run must never
+ * return `Result.failure()` for periodic work, because that permanently cancels the schedule.
+ */
 @RunWith(RobolectricTestRunner::class)
 class WeatherCheckWorkerTest {
-    // Guide @ https://github.com/square/okhttp/tree/master/mockwebserver
-    private lateinit var mockWebServer: MockWebServer
-
     private val context: Context = ApplicationProvider.getApplicationContext()
+    private val databaseName = "worker-test-${System.nanoTime()}.db"
 
-    private lateinit var testWorkerFactory: TestWorkerFactory
-
-    @Inject
-    internal lateinit var weatherRepository: WeatherRepository
-
-    @Inject
-    internal lateinit var appDatabase: AppDatabase
-
-    @Inject
-    internal lateinit var alertDao: AlertDao
-
-    @Inject
-    internal lateinit var alertHistoryDao: AlertHistoryDao
-
-    @Inject
-    internal lateinit var analytics: Analytics
-
-    @Inject
-    internal lateinit var preferencesManager: PreferencesManager
+    private lateinit var database: AppDatabase
+    private lateinit var preferencesManager: PreferencesManager
+    private lateinit var analytics: RecordingAnalytics
+    private var nextCityId = 9_000_000L
 
     @Before
     fun setUp() {
-        mockWebServer = MockWebServer()
-        mockWebServer.start()
-        io.tomorrow.api.di.TomorrowIoModule.tomorrowIoBaseUrl = mockWebServer.url("/")
-
-        injectAndSetupTestClass()
-
-        testWorkerFactory =
-            TestWorkerFactory(
-                alertDao = alertDao,
-                alertHistoryDao = alertHistoryDao,
-                weatherRepository = weatherRepository,
-                analytics = analytics,
-                preferencesManager = preferencesManager,
-            )
+        database = buildAppDatabase(context, databaseName)
+        preferencesManager = PreferencesManager(context)
+        analytics = RecordingAnalytics()
+        runBlocking { preferencesManager.saveLastWeatherCheckTime(0L) }
     }
 
     @After
-    @Throws(IOException::class)
     fun tearDown() {
-        mockWebServer.shutdown()
-        appDatabase.close()
+        database.close()
+        context.deleteDatabase(databaseName)
     }
 
     @Test
-    fun `given no alerts set - results in successful work execution`() {
-        mockWebServer.enqueue(
-            MockResponse()
-                .setResponseCode(200)
-                .setBody(TestUtils.loadJsonFromResources("open-weather-cancun.json")),
-        )
+    fun `one failing alert does not skip the remaining alerts`() {
+        val repository =
+            ScriptedWeatherRepository(
+                networkFailure(),
+                successForecast(),
+            )
+        createAlert(WeatherAlertCategory.SNOW_FALL)
+        createAlert(WeatherAlertCategory.RAIN_FALL)
 
-        val worker =
-            TestListenableWorkerBuilder<WeatherCheckWorker>(context)
-                .setWorkerFactory(testWorkerFactory)
-                .build()
-        runBlocking {
-            val result: ListenableWorker.Result = worker.doWork()
-            assertThat(result, notNullValue())
-        }
+        val result = runBlocking { worker(repository).doWork() }
+
+        assertThat(result).isEqualTo(ListenableWorker.Result.success())
+        assertThat(repository.requestedAlertIds).hasSize(2)
+        // Partial success still records the check time so the UI does not look stale.
+        assertThat(runBlocking { preferencesManager.lastWeatherCheckTime.first() }).isGreaterThan(0L)
+        assertThat(analytics.workerJobs).isEqualTo(1)
     }
 
     @Test
-    fun `given single alert set and success API response - results in successful work execution`() {
-        mockWebServer.enqueue(
-            MockResponse()
-                .setResponseCode(200)
-                .setBody(TestUtils.loadJsonFromResources("open-weather-cancun.json")),
+    fun `all transient failures ask WorkManager for a retry`() {
+        val repository =
+            ScriptedWeatherRepository(
+                httpFailure(),
+                networkFailure(),
+                unknownFailure(),
+            )
+        createAlert(WeatherAlertCategory.SNOW_FALL)
+        createAlert(WeatherAlertCategory.RAIN_FALL)
+        createAlert(WeatherAlertCategory.SNOW_FALL)
+
+        val result = runBlocking { worker(repository).doWork() }
+
+        assertThat(result).isEqualTo(ListenableWorker.Result.retry())
+        assertThat(repository.requestedAlertIds).hasSize(3)
+        assertThat(runBlocking { preferencesManager.lastWeatherCheckTime.first() }).isEqualTo(0L)
+        assertThat(analytics.successes).isEqualTo(0)
+    }
+
+    @Test
+    fun `all non-retryable failures keep periodic work scheduled`() {
+        val repository = ScriptedWeatherRepository(apiFailure())
+        createAlert(WeatherAlertCategory.SNOW_FALL)
+
+        val result = runBlocking { worker(repository).doWork() }
+
+        // Result.failure() would permanently stop the periodic worker.
+        assertThat(result).isEqualTo(ListenableWorker.Result.success())
+        assertThat(repository.requestedAlertIds).hasSize(1)
+        assertThat(runBlocking { preferencesManager.lastWeatherCheckTime.first() }).isEqualTo(0L)
+    }
+
+    @Test
+    fun `alert without a cached forecast is still checked`() {
+        val repository = ScriptedWeatherRepository(successForecast())
+        createAlert(WeatherAlertCategory.SNOW_FALL)
+
+        // Previously requireNotNull(latestCityForecast()) threw before the fetch result was used.
+        val result = runBlocking { worker(repository).doWork() }
+
+        assertThat(result).isEqualTo(ListenableWorker.Result.success())
+        assertThat(repository.requestedAlertIds).hasSize(1)
+    }
+
+    @Test
+    fun `unexpected provider exception is treated as a retryable failure`() {
+        val repository = ScriptedWeatherRepository(IllegalStateException("provider exploded"))
+        createAlert(WeatherAlertCategory.SNOW_FALL)
+
+        val result = runBlocking { worker(repository).doWork() }
+
+        assertThat(result).isEqualTo(ListenableWorker.Result.retry())
+        assertThat(repository.requestedAlertIds).hasSize(1)
+    }
+
+    @Test
+    fun `snoozed alerts are skipped`() {
+        val repository = ScriptedWeatherRepository(successForecast())
+        createAlert(
+            category = WeatherAlertCategory.SNOW_FALL,
+            snoozedUntil = System.currentTimeMillis() + 60 * 60 * 1000,
+        )
+        createAlert(WeatherAlertCategory.RAIN_FALL)
+
+        val result = runBlocking { worker(repository).doWork() }
+
+        assertThat(result).isEqualTo(ListenableWorker.Result.success())
+        assertThat(repository.requestedAlertIds).hasSize(1)
+    }
+
+    @Test
+    fun `no active alerts results in successful work`() {
+        val repository = ScriptedWeatherRepository()
+
+        val result = runBlocking { worker(repository).doWork() }
+
+        assertThat(result).isEqualTo(ListenableWorker.Result.success())
+        assertThat(repository.requestedAlertIds).isEmpty()
+    }
+
+    private fun worker(repository: WeatherRepository): WeatherCheckWorker {
+        val workerFactory =
+            TestWorkerFactory(
+                alertDao = database.alertDao(),
+                alertHistoryDao = database.alertHistoryDao(),
+                weatherRepository = repository,
+                analytics = analytics,
+                preferencesManager = preferencesManager,
+            )
+        return TestListenableWorkerBuilder<WeatherCheckWorker>(context)
+            .setWorkerFactory(workerFactory)
+            .build()
+    }
+
+    private fun createAlert(
+        category: WeatherAlertCategory,
+        snoozedUntil: Long? = null,
+    ): Long =
+        runBlocking {
+            val cityId = nextCityId++
+            database.cityDao().insertCity(
+                City(
+                    city = "Test City $cityId",
+                    cityName = "Test City $cityId",
+                    lat = 43.6532,
+                    lng = -79.3832,
+                    country = "Canada",
+                    iso2 = "CA",
+                    iso3 = "CAN",
+                    provStateName = "Ontario",
+                    capital = null,
+                    population = 1_000_000,
+                    id = cityId,
+                ),
+            )
+            database.alertDao().insertAlert(
+                Alert(
+                    cityId = cityId,
+                    alertCategory = category,
+                    // High threshold so the fake forecast never crosses it (no notifications).
+                    threshold = 1_000.0f,
+                    snoozedUntil = snoozedUntil,
+                ),
+            )
+        }
+
+    private fun successForecast(): ApiResult<AppForecastData, Unit> =
+        ApiResult.success(
+            AppForecastData(
+                snow = Snow(dailyCumulativeSnow = 1.0),
+                rain = Rain(dailyCumulativeRain = 2.0),
+                hourlyPrecipitation = emptyList(),
+            ),
         )
 
-        val worker =
-            TestListenableWorkerBuilder<WeatherCheckWorker>(context)
-                .setWorkerFactory(testWorkerFactory)
-                .build()
-        runBlocking {
-            val result: ListenableWorker.Result = worker.doWork()
-            assertThat(result, notNullValue())
+    private fun httpFailure(): ApiResult<AppForecastData, Unit> = ApiResult.httpFailure(500)
+
+    private fun networkFailure(): ApiResult<AppForecastData, Unit> = ApiResult.networkFailure(IOException("offline"))
+
+    private fun apiFailure(): ApiResult<AppForecastData, Unit> = ApiResult.apiFailure()
+
+    private fun unknownFailure(): ApiResult<AppForecastData, Unit> = ApiResult.unknownFailure(IllegalStateException("unexpected payload"))
+}
+
+/**
+ * Returns scripted results in order and records which alerts were requested.
+ * Passing a [Throwable] throws it instead of returning a result.
+ */
+private class ScriptedWeatherRepository(
+    private vararg val results: Any,
+) : WeatherRepository {
+    val requestedAlertIds = mutableListOf<Long>()
+
+    override suspend fun getDailyForecast(
+        alertId: Long,
+        cityId: Long,
+        latitude: Double,
+        longitude: Double,
+        skipCache: Boolean,
+    ): ApiResult<AppForecastData, Unit> {
+        requestedAlertIds += alertId
+        check(requestedAlertIds.size <= results.size) {
+            "Unexpected forecast request #${requestedAlertIds.size} for alert $alertId"
+        }
+        return when (val next = results[requestedAlertIds.size - 1]) {
+            is Throwable -> {
+                throw next
+            }
+
+            else -> {
+                @Suppress("UNCHECKED_CAST")
+                next as ApiResult<AppForecastData, Unit>
+            }
         }
     }
 
-    // Helper method to inject dependencies
-    private fun injectAndSetupTestClass() {
-        FirebaseApp.initializeApp(context)
+    override suspend fun isValidApiKey(
+        weatherForecastService: WeatherForecastService,
+        apiKey: String,
+    ): ApiResult<Boolean, String> = error("Not used by the worker")
+}
+
+private class RecordingAnalytics : Analytics {
+    var workerJobs = 0
+    var successes = 0
+    val failures = mutableListOf<Pair<WeatherForecastService, Long>>()
+
+    override suspend fun logScreenView(circuitScreen: KClass<out Screen>) = Unit
+
+    override suspend fun logWorkerJob(
+        interval: Long,
+        alertsCount: Long,
+    ) {
+        workerJobs++
     }
+
+    override suspend fun logWorkSuccess() {
+        successes++
+    }
+
+    override suspend fun logWorkFailed(
+        weatherForecastService: WeatherForecastService,
+        errorCode: Long,
+    ) {
+        failures += weatherForecastService to errorCode
+    }
+
+    override suspend fun logCityDetails(
+        cityId: Long,
+        cityName: String,
+    ) = Unit
+
+    override suspend fun logAddServiceApiKey(
+        weatherForecastService: WeatherForecastService,
+        isApiKeyAdded: Boolean,
+        initiatedFromApiError: Boolean,
+    ) = Unit
+
+    override fun logSendFeedback() = Unit
+
+    override fun logViewTutorial(isComplete: Boolean) = Unit
+
+    override fun logViewServiceExternalUrl(weatherForecastService: WeatherForecastService) = Unit
 }
