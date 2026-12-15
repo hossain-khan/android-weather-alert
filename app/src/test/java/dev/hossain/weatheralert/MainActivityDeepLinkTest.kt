@@ -1,102 +1,88 @@
 package dev.hossain.weatheralert
 
+import android.content.Context
 import android.content.Intent
-import android.os.Bundle
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.slack.circuit.runtime.screen.Screen
 import dev.hossain.weatheralert.deeplinking.BUNDLE_KEY_DEEP_LINK_DESTINATION_SCREEN
+import dev.hossain.weatheralert.deeplinking.buildDeepLinkedScreens
+import dev.hossain.weatheralert.deeplinking.deepLinkDestination
 import dev.hossain.weatheralert.ui.alertslist.CurrentWeatherAlertScreen
 import dev.hossain.weatheralert.ui.details.WeatherAlertDetailsScreen
+import dev.hossain.weatheralert.ui.onboarding.OnboardingScreen
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * Test for MainActivity deep linking functionality.
+ * Verifies notification deep link handling.
  *
- * Verifies that MainActivity correctly parses deep link intents from notifications
- * and builds the proper navigation back stack.
+ * These tests call the production functions instead of re-implementing the parsing logic, so a
+ * change to [buildDeepLinkedScreens] is actually covered.
  */
 @RunWith(RobolectricTestRunner::class)
 class MainActivityDeepLinkTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
+    private val alertId = 123L
+
     @Test
-    fun `parseDeepLinkedScreens builds proper back stack with WeatherAlertDetailsScreen`() {
-        // Given - Create an intent with deep link to WeatherAlertDetailsScreen
-        val userAlertId = 123L
-        val destinationScreen = WeatherAlertDetailsScreen(userAlertId)
-        val intent =
-            Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java).apply {
-                putExtra(BUNDLE_KEY_DEEP_LINK_DESTINATION_SCREEN, destinationScreen)
-            }
+    fun `deep link for an onboarded user starts at the alert list`() {
+        val intent = deepLinkIntent(alertId)
 
-        // When - Parse the deep linked screens using reflection to access private method
-        val screens = parseDeepLinkedScreensHelper(intent)
+        val screens = buildDeepLinkedScreens(intent, isOnboardingCompleted = true)
 
-        // Then - Verify proper back stack is built
-        assertThat(screens).isNotNull()
         assertThat(screens).hasSize(2)
-
-        // Verify first screen is the root screen
-        val rootScreen = screens?.get(0)
-        assertThat(rootScreen).isInstanceOf(CurrentWeatherAlertScreen::class.java)
-        assertThat((rootScreen as CurrentWeatherAlertScreen).id).isEqualTo("root")
-
-        // Verify second screen is the detail screen with correct alert ID
-        val detailScreen = screens[1]
-        assertThat(detailScreen).isInstanceOf(WeatherAlertDetailsScreen::class.java)
-        assertThat((detailScreen as WeatherAlertDetailsScreen).alertId).isEqualTo(userAlertId)
+        val root = screens!![0]
+        assertThat(root).isInstanceOf(CurrentWeatherAlertScreen::class.java)
+        assertThat((root as CurrentWeatherAlertScreen).id).isEqualTo("root")
+        val destination = screens[1]
+        assertThat(destination).isInstanceOf(WeatherAlertDetailsScreen::class.java)
+        assertThat((destination as WeatherAlertDetailsScreen).alertId).isEqualTo(alertId)
     }
 
     @Test
-    fun `parseDeepLinkedScreens returns null when intent has no extras`() {
-        // Given - Create an intent without extras
-        val intent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
+    fun `deep link before onboarding completes shows only onboarding and defers the destination`() {
+        val intent = deepLinkIntent(alertId)
 
-        // When - Parse the deep linked screens
-        val screens = parseDeepLinkedScreensHelper(intent)
+        val screens = buildDeepLinkedScreens(intent, isOnboardingCompleted = false)
 
-        // Then - Should return null as there's no deep link
-        assertThat(screens).isNull()
+        // Circuit shows the last screen of the stack, so stacking the destination would bypass
+        // onboarding. Onboarding receives the destination and opens it after Skip/Complete.
+        assertThat(screens).hasSize(1)
+        val onboarding = screens!!.single()
+        assertThat(onboarding).isInstanceOf(OnboardingScreen::class.java)
+        assertThat((onboarding as OnboardingScreen).deepLinkAfterOnboarding)
+            .isEqualTo(WeatherAlertDetailsScreen(alertId))
     }
 
     @Test
-    fun `parseDeepLinkedScreens returns null when intent has no deep link screen extra`() {
-        // Given - Create an intent with extras but no deep link screen
+    fun `intent without extras is not a deep link`() {
+        val intent = Intent(context, MainActivity::class.java)
+
+        assertThat(buildDeepLinkedScreens(intent, isOnboardingCompleted = true)).isNull()
+        assertThat(deepLinkDestination(intent)).isNull()
+    }
+
+    @Test
+    fun `intent with unrelated extras is not a deep link`() {
         val intent =
-            Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java).apply {
+            Intent(context, MainActivity::class.java).apply {
                 putExtra("some_other_key", "some_value")
             }
 
-        // When - Parse the deep linked screens
-        val screens = parseDeepLinkedScreensHelper(intent)
-
-        // Then - Should return null as there's no deep link screen
-        assertThat(screens).isNull()
+        assertThat(buildDeepLinkedScreens(intent, isOnboardingCompleted = true)).isNull()
     }
 
-    /**
-     * Helper method to test the private parseDeepLinkedScreens method logic.
-     * This mimics the actual implementation in MainActivity.
-     */
-    private fun parseDeepLinkedScreensHelper(intent: Intent): List<Screen>? {
-        val bundle: Bundle = intent.extras ?: return null
-        val screen: Screen? =
-            try {
-                androidx.core.os.BundleCompat.getParcelable(
-                    bundle,
-                    BUNDLE_KEY_DEEP_LINK_DESTINATION_SCREEN,
-                    Screen::class.java,
-                )
-            } catch (_: Exception) {
-                null
-            }
-        // Builds stack of screens to navigate to - matching MainActivity implementation
-        return screen?.let {
-            listOf(
-                CurrentWeatherAlertScreen("root"),
-                it,
-            )
+    @Test
+    fun `deepLinkDestination reads the destination screen`() {
+        val intent = deepLinkIntent(alertId)
+
+        assertThat(deepLinkDestination(intent)).isEqualTo(WeatherAlertDetailsScreen(alertId))
+    }
+
+    private fun deepLinkIntent(alertId: Long): Intent =
+        Intent(context, MainActivity::class.java).apply {
+            putExtra(BUNDLE_KEY_DEEP_LINK_DESTINATION_SCREEN, WeatherAlertDetailsScreen(alertId))
         }
-    }
 }

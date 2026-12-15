@@ -8,8 +8,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.core.os.BundleCompat
 import com.slack.circuit.backstack.rememberSaveableBackStack
 import com.slack.circuit.foundation.Circuit
 import com.slack.circuit.foundation.CircuitCompositionLocals
@@ -21,11 +21,12 @@ import com.slack.circuit.runtime.screen.Screen
 import com.slack.circuit.sharedelements.SharedElementTransitionLayout
 import com.slack.circuitx.gesturenavigation.GestureNavigationDecorationFactory
 import dev.hossain.weatheralert.data.PreferencesManager
-import dev.hossain.weatheralert.deeplinking.BUNDLE_KEY_DEEP_LINK_DESTINATION_SCREEN
+import dev.hossain.weatheralert.deeplinking.buildDeepLinkedScreens
+import dev.hossain.weatheralert.deeplinking.deepLinkDestination
+import dev.hossain.weatheralert.deeplinking.deliverDeepLink
+import dev.hossain.weatheralert.deeplinking.rootScreen
 import dev.hossain.weatheralert.di.ActivityKey
 import dev.hossain.weatheralert.network.NetworkMonitor
-import dev.hossain.weatheralert.ui.alertslist.CurrentWeatherAlertScreen
-import dev.hossain.weatheralert.ui.onboarding.OnboardingScreen
 import dev.hossain.weatheralert.ui.theme.WeatherAlertAppTheme
 import dev.hossain.weatheralert.ui.theme.dimensions
 import dev.zacsweers.metro.AppScope
@@ -45,6 +46,12 @@ class MainActivity
     ) : ComponentActivity() {
         private lateinit var navigator: Navigator
 
+        /**
+         * Deep link received before the composition created the navigator (cold start, recreation).
+         * Replayed once the navigator is ready instead of being dropped.
+         */
+        private var pendingDeepLink: Screen? = null
+
         @OptIn(ExperimentalSharedTransitionApi::class)
         override fun onCreate(savedInstanceState: Bundle?) {
             super.onCreate(savedInstanceState)
@@ -61,10 +68,21 @@ class MainActivity
                     // See https://slackhq.github.io/circuit/navigation/
                     val stack: List<Screen> =
                         remember {
-                            parseDeepLinkedScreens(intent) ?: getInitialScreen()
+                            // One blocking preference read shared by the root screen and deep links.
+                            val isOnboardingCompleted = preferencesManager.isOnboardingCompletedSync
+                            Timber.d("Onboarding completed: $isOnboardingCompleted")
+                            buildDeepLinkedScreens(intent, isOnboardingCompleted)
+                                ?: listOf(rootScreen(isOnboardingCompleted))
                         }
                     val backStack = rememberSaveableBackStack(stack)
                     navigator = rememberCircuitNavigator(backStack)
+
+                    LaunchedEffect(navigator) {
+                        pendingDeepLink?.let { destination ->
+                            pendingDeepLink = null
+                            navigator.deliverDeepLink(destination)
+                        }
+                    }
 
                     // See https://slackhq.github.io/circuit/circuit-content/
                     CircuitCompositionLocals(circuit) {
@@ -86,20 +104,6 @@ class MainActivity
             }
         }
 
-        /**
-         * Determines the initial screen to show based on onboarding completion status.
-         * Shows onboarding for first-time users, otherwise shows the main alerts screen.
-         */
-        private fun getInitialScreen(): List<Screen> {
-            val isOnboardingCompleted = preferencesManager.isOnboardingCompletedSync
-            Timber.d("Onboarding completed: $isOnboardingCompleted")
-            return if (isOnboardingCompleted) {
-                listOf(CurrentWeatherAlertScreen("root"))
-            } else {
-                listOf(OnboardingScreen)
-            }
-        }
-
         override fun onStart() {
             super.onStart()
             networkMonitor.startMonitoring()
@@ -112,39 +116,24 @@ class MainActivity
 
         override fun onNewIntent(intent: Intent) {
             super.onNewIntent(intent)
+            // Keep Activity.intent pointing at the latest tap so recreation cannot re-parse a stale
+            // destination.
+            setIntent(intent)
             Timber.d("onNewIntent received: $intent")
             handleDeepLink(intent)
         }
 
         private fun handleDeepLink(intent: Intent) {
+            val destination = deepLinkDestination(intent) ?: return
+
             if (!::navigator.isInitialized) {
-                Timber.w("Navigator is not initialized. Can not deeplink.")
+                // Do not drop the tap: replay it from the composition once the navigator exists.
+                Timber.w("Navigator is not initialized yet. Buffering deep link to $destination.")
+                pendingDeepLink = destination
                 return
             }
 
-            val destinationScreen =
-                intent.extras?.let {
-                    BundleCompat.getParcelable(
-                        it,
-                        BUNDLE_KEY_DEEP_LINK_DESTINATION_SCREEN,
-                        Screen::class.java,
-                    )
-                }
-            if (destinationScreen != null) {
-                navigator.goTo(destinationScreen)
-            }
-        }
-
-        private fun parseDeepLinkedScreens(intent: Intent): List<Screen>? {
-            val bundle: Bundle = intent.extras ?: return null
-            val screen: Screen? =
-                BundleCompat.getParcelable(
-                    bundle,
-                    BUNDLE_KEY_DEEP_LINK_DESTINATION_SCREEN,
-                    Screen::class.java,
-                )
-            Timber.d("parseDeepLinkedScreens: $screen")
-            // Builds stack of screens to navigate to.
-            return screen?.let { listOf(CurrentWeatherAlertScreen("root"), it) }
+            // Opens the alert, or keeps it pending if onboarding is still showing.
+            navigator.deliverDeepLink(destination)
         }
     }
