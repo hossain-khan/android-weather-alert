@@ -2,8 +2,10 @@ package dev.hossain.weatheralert.di
 
 import android.content.Context
 import dev.hossain.weatheralert.BuildConfig
+import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.BindingContainer
 import dev.zacsweers.metro.Provides
+import dev.zacsweers.metro.SingleIn
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -15,6 +17,15 @@ import java.io.File
  */
 @BindingContainer
 object NetworkBindings {
+    /**
+     * The single OkHttp client shared by every weather service.
+     *
+     * Scoped to [AppScope] so all services share one dispatcher, connection pool, and cache.
+     * Without the scope each injection site builds its own client and its own `Cache` on the
+     * same `cacheDir/http_cache` directory, which OkHttp does not support, and duplicate
+     * caches/connections waste memory and threads.
+     */
+    @SingleIn(AppScope::class)
     @Provides
     fun provideOkHttpClient(context: Context): OkHttpClient {
         val cacheSize = 10 * 1024 * 1024 // 10 MB
