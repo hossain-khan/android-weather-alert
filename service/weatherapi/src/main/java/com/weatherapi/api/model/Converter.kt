@@ -6,6 +6,7 @@ import dev.hossain.weatheralert.datamodel.HourlyPrecipitation
 import dev.hossain.weatheralert.datamodel.Rain
 import dev.hossain.weatheralert.datamodel.Snow
 import dev.hossain.weatheralert.datamodel.centimetersToMillimeters
+import dev.hossain.weatheralert.datamodel.sumOnNextLocalDay
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -43,12 +44,7 @@ private fun ForecastDay.toHourlyPrecipitation(currentTimeSeconds: Long): List<Ho
 
 private fun Forecast.toSnow(nextHourlyPrecipitation: List<HourlyPrecipitation>): Snow {
     val dailyCumulativeSnow = nextHourlyPrecipitation.take(CUMULATIVE_DATA_HOURS_24).sumOf { it.snow }
-    val nextDaySnow =
-        forecastDay
-            .getOrNull(1)
-            ?.day
-            ?.totalSnowCm
-            ?.centimetersToMillimeters() ?: 0.0
+    val nextDaySnow = nextHourlyPrecipitation.sumOnNextLocalDay { it.snow }
     return Snow(
         dailyCumulativeSnow = dailyCumulativeSnow,
         nextDaySnow = nextDaySnow,
@@ -58,7 +54,7 @@ private fun Forecast.toSnow(nextHourlyPrecipitation: List<HourlyPrecipitation>):
 
 private fun Forecast.toRain(nextHourlyPrecipitation: List<HourlyPrecipitation>): Rain {
     val dailyCumulativeRain = nextHourlyPrecipitation.take(CUMULATIVE_DATA_HOURS_24).sumOf { it.rain }
-    val nextDayRain = forecastDay.getOrNull(1)?.day?.totalPrecipMm ?: 0.0
+    val nextDayRain = nextHourlyPrecipitation.sumOnNextLocalDay { it.rain }
     return Rain(
         dailyCumulativeRain = dailyCumulativeRain,
         nextDayRain = nextDayRain,

@@ -327,7 +327,7 @@ class WeatherRepositoryTest {
             assertThat(forecast.latitude).isEqualTo(43.9)
             assertThat(forecast.longitude).isEqualTo(-78.867)
             assertThat(forecast.snow.dailyCumulativeSnow).isEqualTo(0.0)
-            assertThat(forecast.snow.nextDaySnow).isEqualTo(244.3)
+            assertThat(forecast.snow.nextDaySnow).isWithin(0.001).of(244.4)
             assertThat(forecast.rain.dailyCumulativeRain).isEqualTo(0.0)
             assertThat(forecast.rain.nextDayRain).isEqualTo(48.93)
         }

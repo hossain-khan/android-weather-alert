@@ -44,10 +44,6 @@ class OpenMeteoServiceImpl constructor() : OpenMeteoService {
                             Forecast.Hourly {
                                 listOf(snowfall, snowDepth, rain)
                             }
-                        daily =
-                            Forecast.Daily {
-                                listOf(snowfallSum, rainSum)
-                            }
                         forecastDays = 3
                         temperatureUnit = TemperatureUnit.Celsius
                         precipitationUnit = PrecipitationUnit.Millimeters
@@ -55,7 +51,6 @@ class OpenMeteoServiceImpl constructor() : OpenMeteoService {
                     }.getOrThrow()
 
             val hourlyValues = forecast.toHourlyValues()
-            val dailyValues = forecast.toDailyValues()
 
             OpenMeteoForecastResponse(
                 appForecastData =
@@ -64,7 +59,6 @@ class OpenMeteoServiceImpl constructor() : OpenMeteoService {
                         longitude = longitude.toDouble(),
                         currentTimeMillis = System.currentTimeMillis(),
                         hourly = hourlyValues,
-                        daily = dailyValues,
                     ),
             )
         }
@@ -75,8 +69,10 @@ private fun Forecast.Response.toHourlyValues(): List<OpenMeteoHourlyValue> =
     Forecast.Hourly.run {
         val snowfallValues = hourly.getValue(snowfall).values
         val rainValues = hourly.getValue(rain).values
-        (snowfallValues.keys + rainValues.keys)
-            .sortedBy { it.time }
+        buildSet {
+            addAll(snowfallValues.keys)
+            addAll(rainValues.keys)
+        }.sortedBy { it.time }
             .map { time ->
                 OpenMeteoHourlyValue(
                     timeMillis = time.time,
@@ -84,29 +80,4 @@ private fun Forecast.Response.toHourlyValues(): List<OpenMeteoHourlyValue> =
                     rainMm = rainValues[time] ?: 0.0,
                 )
             }
-    }
-
-@OptIn(Response.ExperimentalGluedUnitTimeStepValues::class)
-private fun Forecast.Response.toDailyValues(): List<OpenMeteoDailyValue> =
-    Forecast.Daily.run {
-        val dailySnowfallValues =
-            daily
-                .getValue(snowfallSum)
-                .values
-                .entries
-                .sortedBy { it.key.time }
-                .map { it.value ?: 0.0 }
-        val dailyRainValues =
-            daily
-                .getValue(rainSum)
-                .values
-                .entries
-                .sortedBy { it.key.time }
-                .map { it.value ?: 0.0 }
-        dailySnowfallValues.mapIndexed { index, snowfallCm ->
-            OpenMeteoDailyValue(
-                snowfallSumCm = snowfallCm,
-                rainSumMm = dailyRainValues.getOrElse(index) { 0.0 },
-            )
-        }
     }

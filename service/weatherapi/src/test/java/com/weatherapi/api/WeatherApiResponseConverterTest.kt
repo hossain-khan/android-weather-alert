@@ -81,7 +81,7 @@ class WeatherApiResponseConverterTest {
         assertThat(result.snow.nextDaySnow).isEqualTo(0.0)
         assertThat(result.snow.weeklyCumulativeSnow).isEqualTo(0.0)
         assertThat(result.rain.dailyCumulativeRain).isEqualTo(29.14)
-        assertThat(result.rain.nextDayRain).isEqualTo(50.09)
+        assertThat(result.rain.nextDayRain).isWithin(0.001).of(35.81)
         assertThat(result.rain.weeklyCumulativeRain).isEqualTo(0.0)
     }
 
@@ -94,10 +94,10 @@ class WeatherApiResponseConverterTest {
         assertThat(result.latitude).isEqualTo(36.8)
         assertThat(result.longitude).isEqualTo(137.4)
         assertThat(result.snow.dailyCumulativeSnow).isEqualTo(107.10000000000001)
-        assertThat(result.snow.nextDaySnow).isEqualTo(214.20000000000002)
+        assertThat(result.snow.nextDaySnow).isWithin(0.001).of(199.0)
         assertThat(result.snow.weeklyCumulativeSnow).isEqualTo(0.0)
         assertThat(result.rain.dailyCumulativeRain).isEqualTo(31.129999999999995)
-        assertThat(result.rain.nextDayRain).isEqualTo(37.37)
+        assertThat(result.rain.nextDayRain).isWithin(0.001).of(35.34)
         assertThat(result.rain.weeklyCumulativeRain).isEqualTo(0.0)
     }
 

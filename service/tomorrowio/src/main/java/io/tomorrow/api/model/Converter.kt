@@ -6,7 +6,7 @@ import dev.hossain.weatheralert.datamodel.HourlyPrecipitation
 import dev.hossain.weatheralert.datamodel.Rain
 import dev.hossain.weatheralert.datamodel.Snow
 import dev.hossain.weatheralert.datamodel.centimetersToMillimeters
-import java.time.LocalDate
+import dev.hossain.weatheralert.datamodel.sumOnNextLocalDay
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -16,13 +16,14 @@ import java.time.format.DateTimeFormatter
  *
  * Tomorrow.io reports snow accumulation in centimetres, so snow is converted to the canonical
  * millimetres. The daily `snowAccumulation` value is not aggregated by the API, so `nextDay*`
- * is computed by summing the hourly values belonging to the next forecast day.
+ * is summed from the device-local hourly series like every other provider.
  *
  * @receiver WeatherResponse The WeatherResponse object to be converted.
  * @return AppForecastData The converted AppForecastData object.
  */
-internal fun WeatherResponse.toForecastData(): AppForecastData =
-    AppForecastData(
+internal fun WeatherResponse.toForecastData(): AppForecastData {
+    val hourlyPrecipitation = timelines.hourly.map { it.toHourlyPrecipitation() }
+    return AppForecastData(
         latitude = location.latitude,
         longitude = location.longitude,
         snow =
@@ -32,10 +33,7 @@ internal fun WeatherResponse.toForecastData(): AppForecastData =
                         .take(CUMULATIVE_DATA_HOURS_24)
                         .sumOf { it.values.snowAccumulation ?: 0.0 }
                         .centimetersToMillimeters(),
-                nextDaySnow =
-                    timelines.hourly
-                        .sumForNextForecastDay { it.values.snowAccumulation }
-                        .centimetersToMillimeters(),
+                nextDaySnow = hourlyPrecipitation.sumOnNextLocalDay { it.snow },
                 weeklyCumulativeSnow = 0.0,
             ),
         rain =
@@ -44,25 +42,11 @@ internal fun WeatherResponse.toForecastData(): AppForecastData =
                     timelines.hourly
                         .take(CUMULATIVE_DATA_HOURS_24)
                         .sumOf { it.values.rainAccumulation ?: 0.0 },
-                nextDayRain =
-                    timelines.hourly
-                        .sumForNextForecastDay { it.values.rainAccumulation },
+                nextDayRain = hourlyPrecipitation.sumOnNextLocalDay { it.rain },
                 weeklyCumulativeRain = 0.0,
             ),
-        hourlyPrecipitation = timelines.hourly.map { it.toHourlyPrecipitation() },
+        hourlyPrecipitation = hourlyPrecipitation,
     )
-
-/**
- * Sums [selector] over the next forecast day (the second local calendar date in the timeline).
- *
- * This avoids the API's non-aggregated daily `snowAccumulation` field and is deterministic
- * relative to the forecast rather than the test/device clock.
- */
-private fun List<TimelineData>.sumForNextForecastDay(selector: (TimelineData) -> Double?): Double {
-    val byLocalDate: Map<LocalDate, List<TimelineData>> =
-        groupBy { it.toLocalDateTime().toLocalDate() }.toSortedMap()
-    val nextDay = byLocalDate.keys.elementAtOrNull(1) ?: return 0.0
-    return byLocalDate.getValue(nextDay).sumOf { selector(it) ?: 0.0 }
 }
 
 private fun TimelineData.toLocalDateTime(): ZonedDateTime =

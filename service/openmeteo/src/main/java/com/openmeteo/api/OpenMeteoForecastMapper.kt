@@ -6,6 +6,7 @@ import dev.hossain.weatheralert.datamodel.HourlyPrecipitation
 import dev.hossain.weatheralert.datamodel.Rain
 import dev.hossain.weatheralert.datamodel.Snow
 import dev.hossain.weatheralert.datamodel.centimetersToMillimeters
+import dev.hossain.weatheralert.datamodel.sumOnNextLocalDay
 import java.time.Instant
 import java.time.ZoneId
 
@@ -20,20 +21,12 @@ internal data class OpenMeteoHourlyValue(
 )
 
 /**
- * Provider-neutral daily value extracted from the Open-Meteo response.
- * `snowfallSumCm` is in centimetres, `rainSumMm` is in millimetres.
- */
-internal data class OpenMeteoDailyValue(
-    val snowfallSumCm: Double,
-    val rainSumMm: Double,
-)
-
-/**
  * Builds the canonical [AppForecastData] from Open-Meteo values.
  *
  * - Snowfall (cm) is converted to millimetres; rain is already millimetres and is not scaled.
  * - `dailyCumulative*` sums the next 24 future hourly values.
- * - `nextDay*` uses the second daily entry (tomorrow), not the first (today).
+ * - `nextDay*` sums the next device-local calendar day from the same hourly series, matching
+ *   every other provider (provider-specific daily boundaries are not used).
  * - Every future hourly value is exposed in [AppForecastData.hourlyPrecipitation], including rain.
  */
 internal fun buildOpenMeteoForecastData(
@@ -41,14 +34,25 @@ internal fun buildOpenMeteoForecastData(
     longitude: Double,
     currentTimeMillis: Long,
     hourly: List<OpenMeteoHourlyValue>,
-    daily: List<OpenMeteoDailyValue>,
 ): AppForecastData {
     val futureHours =
         hourly
             .filter { it.timeMillis > currentTimeMillis }
             .sortedBy { it.timeMillis }
     val next24Hours = futureHours.take(CUMULATIVE_DATA_HOURS_24)
-    val nextDay = daily.getOrNull(1)
+    val hourlyPrecipitation =
+        futureHours.map {
+            HourlyPrecipitation(
+                isoDateTime =
+                    Instant
+                        .ofEpochMilli(it.timeMillis)
+                        .atZone(ZoneId.systemDefault())
+                        .toOffsetDateTime()
+                        .toString(),
+                snow = it.snowfallCm.centimetersToMillimeters(),
+                rain = it.rainMm,
+            )
+        }
 
     return AppForecastData(
         latitude = latitude,
@@ -56,27 +60,15 @@ internal fun buildOpenMeteoForecastData(
         snow =
             Snow(
                 dailyCumulativeSnow = next24Hours.sumOf { it.snowfallCm }.centimetersToMillimeters(),
-                nextDaySnow = (nextDay?.snowfallSumCm ?: 0.0).centimetersToMillimeters(),
+                nextDaySnow = hourlyPrecipitation.sumOnNextLocalDay { it.snow },
                 weeklyCumulativeSnow = 0.0,
             ),
         rain =
             Rain(
                 dailyCumulativeRain = next24Hours.sumOf { it.rainMm },
-                nextDayRain = nextDay?.rainSumMm ?: 0.0,
+                nextDayRain = hourlyPrecipitation.sumOnNextLocalDay { it.rain },
                 weeklyCumulativeRain = 0.0,
             ),
-        hourlyPrecipitation =
-            futureHours.map {
-                HourlyPrecipitation(
-                    isoDateTime =
-                        Instant
-                            .ofEpochMilli(it.timeMillis)
-                            .atZone(ZoneId.systemDefault())
-                            .toOffsetDateTime()
-                            .toString(),
-                    snow = it.snowfallCm.centimetersToMillimeters(),
-                    rain = it.rainMm,
-                )
-            },
+        hourlyPrecipitation = hourlyPrecipitation,
     )
 }

@@ -8,7 +8,8 @@ package dev.hossain.weatheralert.datamodel
  *
  * - All snow and rain values are in **millimetres**.
  * - `dailyCumulative*` is the precipitation expected in the **next 24 hours** (sum of hourly values).
- * - `nextDay*` is the precipitation expected on the **next forecast day** (tomorrow), not today.
+ * - `nextDay*` is the precipitation expected on the **next device-local calendar day** (tomorrow),
+ *   computed from the same hourly series for every provider so daily boundaries cannot shift it.
  * - [hourlyPrecipitation] uses the same canonical units as the totals.
  *
  * Providers that report centimetres must convert using

@@ -5,6 +5,7 @@ import dev.hossain.weatheralert.datamodel.CUMULATIVE_DATA_HOURS_24
 import dev.hossain.weatheralert.datamodel.HourlyPrecipitation
 import dev.hossain.weatheralert.datamodel.Rain
 import dev.hossain.weatheralert.datamodel.Snow
+import dev.hossain.weatheralert.datamodel.sumOnNextLocalDay
 import java.time.Instant
 import java.time.ZoneId
 
@@ -12,13 +13,15 @@ import java.time.ZoneId
  * Extension function to convert a WeatherForecast object to an AppForecastData object.
  *
  * OpenWeather metric units already report rain/snow in millimetres, so no conversion is applied.
- * `daily[0]` is today; `nextDay*` deliberately uses `daily[1]` (tomorrow).
+ * `nextDay*` is summed from the device-local hourly series so it stays consistent with the
+ * other providers (provider daily boundaries are not used).
  *
  * @receiver WeatherForecast The WeatherForecast object to be converted.
  * @return AppForecastData The converted AppForecastData object.
  */
-internal fun WeatherForecast.toForecastData(): AppForecastData =
-    AppForecastData(
+internal fun WeatherForecast.toForecastData(): AppForecastData {
+    val hourlyPrecipitation = hourly.map { it.toHourlyPrecipitation() }
+    return AppForecastData(
         latitude = lat,
         longitude = lon,
         snow =
@@ -27,10 +30,7 @@ internal fun WeatherForecast.toForecastData(): AppForecastData =
                     hourly
                         .take(CUMULATIVE_DATA_HOURS_24)
                         .sumOf { it.snow?.snowVolumeInAnHour ?: 0.0 },
-                nextDaySnow =
-                    daily
-                        .getOrNull(1)
-                        ?.snowVolume ?: 0.0,
+                nextDaySnow = hourlyPrecipitation.sumOnNextLocalDay { it.snow },
                 weeklyCumulativeSnow = 0.0,
             ),
         rain =
@@ -39,14 +39,12 @@ internal fun WeatherForecast.toForecastData(): AppForecastData =
                     hourly
                         .take(CUMULATIVE_DATA_HOURS_24)
                         .sumOf { it.rain?.rainVolumeInAnHour ?: 0.0 },
-                nextDayRain =
-                    daily
-                        .getOrNull(1)
-                        ?.rainVolume ?: 0.0,
+                nextDayRain = hourlyPrecipitation.sumOnNextLocalDay { it.rain },
                 weeklyCumulativeRain = 0.0,
             ),
-        hourlyPrecipitation = hourly.map { it.toHourlyPrecipitation() },
+        hourlyPrecipitation = hourlyPrecipitation,
     )
+}
 
 private fun HourlyForecast.toHourlyPrecipitation(): HourlyPrecipitation =
     HourlyPrecipitation(
