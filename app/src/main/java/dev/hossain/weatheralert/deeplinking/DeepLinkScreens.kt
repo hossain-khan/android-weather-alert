@@ -63,16 +63,34 @@ internal fun buildDeepLinkedScreens(
  * alert A while looking at alert B), pop back to the existing entry. Otherwise push it.
  */
 internal fun Navigator.openDeepLink(destination: Screen) {
-    val stack = peekBackStack()
-    if (stack.lastOrNull() == destination) return
+    if (peek() == destination) return
 
-    if (stack.contains(destination)) {
-        // Pop until the existing entry is on top; the root is never popped.
-        while (peekBackStack().size > 1 && peekBackStack().lastOrNull() != destination) {
-            if (!backward()) break
+    // Circuit's peekBackStack() is ordered top-first and backward() only moves a saved-state
+    // index, so pop entries until the requested destination is visible. The root is never popped.
+    while (peek() != destination && peekBackStack().size > 1) {
+        pop()
+    }
+
+    if (peek() != destination) {
+        goTo(destination)
+    }
+}
+
+/**
+ * Delivers a notification destination, respecting first-run onboarding.
+ *
+ * While onboarding is on the screen the destination is stored on [OnboardingScreen] instead of
+ * being opened: the onboarding presenter resets the back stack on Skip/Complete and then opens the
+ * stored destination.
+ */
+internal fun Navigator.deliverDeepLink(destination: Screen) {
+    val onboarding = peekBackStack().filterIsInstance<OnboardingScreen>().firstOrNull()
+    if (onboarding != null) {
+        if (onboarding.deepLinkAfterOnboarding != destination) {
+            resetRoot(OnboardingScreen(deepLinkAfterOnboarding = destination))
         }
         return
     }
 
-    goTo(destination)
+    openDeepLink(destination)
 }

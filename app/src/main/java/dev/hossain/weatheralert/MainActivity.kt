@@ -23,7 +23,7 @@ import com.slack.circuitx.gesturenavigation.GestureNavigationDecorationFactory
 import dev.hossain.weatheralert.data.PreferencesManager
 import dev.hossain.weatheralert.deeplinking.buildDeepLinkedScreens
 import dev.hossain.weatheralert.deeplinking.deepLinkDestination
-import dev.hossain.weatheralert.deeplinking.openDeepLink
+import dev.hossain.weatheralert.deeplinking.deliverDeepLink
 import dev.hossain.weatheralert.deeplinking.rootScreen
 import dev.hossain.weatheralert.di.ActivityKey
 import dev.hossain.weatheralert.network.NetworkMonitor
@@ -80,7 +80,7 @@ class MainActivity
                     LaunchedEffect(navigator) {
                         pendingDeepLink?.let { destination ->
                             pendingDeepLink = null
-                            navigator.openDeepLink(destination)
+                            navigator.deliverDeepLink(destination)
                         }
                     }
 
@@ -133,7 +133,7 @@ class MainActivity
                 return
             }
 
-            // Reuses an existing entry (popping back to it) instead of stacking duplicates.
-            navigator.openDeepLink(destination)
+            // Opens the alert, or keeps it pending if onboarding is still showing.
+            navigator.deliverDeepLink(destination)
         }
     }
