@@ -398,6 +398,18 @@ class CurrentWeatherAlertPresenter
         }
     }
 
+/**
+ * Identity of the message the single snackbar owner is currently showing.
+ *
+ * An active error takes priority and keeps the key stable, so a deletion completing while the
+ * error is visible cannot restart (and thereby extend) that error's timeout. Only once the error
+ * is acknowledged does the key fall through to the pending undo prompt.
+ */
+internal fun snackbarKey(
+    userMessage: String?,
+    deletedAlertId: Long?,
+): Any? = userMessage ?: deletedAlertId
+
 @OptIn(ExperimentalMaterial3Api::class)
 @CircuitInject(CurrentWeatherAlertScreen::class, AppScope::class)
 @Composable
@@ -501,7 +513,11 @@ fun CurrentWeatherAlerts(
     // Single snackbar owner. Previously three effects shared the host, and the offline message
     // used SnackbarDuration.Indefinite, so while offline the undo prompt and error messages queued
     // behind it and never appeared. Offline state is now an inline banner instead.
-    LaunchedEffect(state.userMessage, state.recentlyDeletedAlert) {
+    //
+    // Keyed so that a pending-undo change cannot restart an error that is already showing: while
+    // an error is active the key stays on the error message, so new deletions only surface once the
+    // error has been acknowledged.
+    LaunchedEffect(snackbarKey(state.userMessage, state.recentlyDeletedAlert?.alertId)) {
         val errorMessage = state.userMessage
         val deletedAlert = state.recentlyDeletedAlert
         when {

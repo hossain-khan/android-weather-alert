@@ -18,10 +18,13 @@ class CurrentWeatherAlertsSnackbarTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun deletedAlertData(): AlertTileData =
+    private fun deletedAlertData(
+        alertId: Long = 1,
+        cityInfo: String = "Toronto",
+    ): AlertTileData =
         AlertTileData(
-            alertId = 1,
-            cityInfo = "Toronto",
+            alertId = alertId,
+            cityInfo = cityInfo,
             lat = 0.0,
             lon = 0.0,
             category = WeatherAlertCategory.SNOW_FALL,
