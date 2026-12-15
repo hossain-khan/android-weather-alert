@@ -1,5 +1,6 @@
 import java.io.FileInputStream
 import java.util.Properties
+import org.gradle.api.tasks.testing.Test
 
 plugins {
     alias(libs.plugins.android.application)
@@ -140,6 +141,15 @@ android {
 }
 
 
+
+// Robolectric resolves its android-all runtime jars at test time, outside Gradle's
+// dependency resolution. Point it at the same Maven Central mirror to avoid CI 429s.
+tasks.withType<Test>().configureEach {
+    systemProperty(
+        "robolectric.dependency.repo.url",
+        "https://maven-central.storage-download.googleapis.com/maven2",
+    )
+}
 
 // Kotlin Code Coverage - https://github.com/Kotlin/kotlinx-kover
 kover {
