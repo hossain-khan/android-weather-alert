@@ -306,7 +306,7 @@ class CurrentWeatherAlertPresenter
                                     Timber.e(error, "Failed to delete alert ${event.item.alertId}")
                                     val restoredTiles = weatherTiles.orEmpty().toMutableList()
                                     restoredTiles.add(
-                                        deletedItemIndex.coerceIn(0, restoredTiles.size),
+                                        removedIndex.coerceIn(0, restoredTiles.size),
                                         event.item,
                                     )
                                     weatherTiles = restoredTiles
