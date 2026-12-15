@@ -1,30 +1,63 @@
 package dev.hossain.weatheralert.data
 
 import android.content.Context
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import dev.hossain.weatheralert.datamodel.WeatherForecastService
 import dev.hossain.weatheralert.work.DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS
+import dev.hossain.weatheralert.work.supportedWeatherUpdateInterval
 import dev.zacsweers.metro.Inject
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.runBlocking
 import timber.log.Timber
+import java.io.IOException
 
 /**
  * Manages user preferences using DataStore.
  *
  * @see <a href="https://developer.android.com/topic/libraries/architecture/datastore">DataStore</a>
  */
-@Inject
 class PreferencesManager
-    constructor(
-        private val context: Context,
+    internal constructor(
+        private val dataStore: DataStore<Preferences>,
     ) {
-        private val dataStore = context.dataStore
+        @Inject
+        constructor(context: Context) : this(context.dataStore)
+
+        private val safeDataStoreData: Flow<Preferences>
+            get() =
+                dataStore.data
+                    .retryWhen { cause, attempt ->
+                        if (cause is IOException && attempt < MAX_DATASTORE_RETRIES) {
+                            Timber.e(cause, "Error reading user preferences (attempt ${attempt + 1}).")
+                            emit(emptyPreferences())
+                            delay(DATASTORE_RETRY_DELAY_MS * (attempt + 1))
+                            true
+                        } else {
+                            false
+                        }
+                    }.catch { exception ->
+                        if (exception is IOException) {
+                            Timber.e(exception, "Error reading user preferences after retries.")
+                            emit(emptyPreferences())
+                        } else {
+                            throw exception
+                        }
+                    }
+
+        private companion object {
+            const val MAX_DATASTORE_RETRIES = 3L
+            const val DATASTORE_RETRY_DELAY_MS = 1_000L
+        }
 
         /**
          * This use default weather service provider with the highest API limit and good accuracy.
@@ -35,7 +68,7 @@ class PreferencesManager
         private val defaultWeatherForecastService = WeatherForecastService.WEATHER_API
 
         fun userApiKey(service: WeatherForecastService): Flow<String?> =
-            dataStore.data
+            safeDataStoreData
                 .map { preferences: Preferences ->
                     when (service) {
                         WeatherForecastService.OPEN_WEATHER_MAP -> preferences[UserPreferences.openWeatherServiceApiKey]
@@ -49,14 +82,7 @@ class PreferencesManager
          */
         fun savedApiKey(service: WeatherForecastService): String? =
             runBlocking {
-                dataStore.data
-                    .map { preferences: Preferences ->
-                        when (service) {
-                            WeatherForecastService.OPEN_WEATHER_MAP -> preferences[UserPreferences.openWeatherServiceApiKey]
-                            WeatherForecastService.TOMORROW_IO -> preferences[UserPreferences.tomorrowIoServiceApiKey]
-                            else -> throw IllegalStateException("No API key needed for $service")
-                        }
-                    }.firstOrNull()
+                userApiKey(service).firstOrNull()
             }
 
         suspend fun saveUserApiKey(
@@ -112,10 +138,13 @@ class PreferencesManager
          * @see savePreferredWeatherService
          */
         val preferredWeatherForecastService: Flow<WeatherForecastService> =
-            dataStore.data
+            safeDataStoreData
                 .map { preferences: Preferences ->
-                    preferences[UserPreferences.preferredWeatherServiceKey]?.let {
-                        WeatherForecastService.valueOf(it)
+                    preferences[UserPreferences.preferredWeatherServiceKey]?.let { serviceName ->
+                        runCatching { WeatherForecastService.valueOf(serviceName) }
+                            .onFailure {
+                                Timber.w(it, "Unknown weather forecast service: $serviceName, falling back to default")
+                            }.getOrDefault(defaultWeatherForecastService)
                     } ?: defaultWeatherForecastService
                 }
 
@@ -125,13 +154,7 @@ class PreferencesManager
         val preferredWeatherForecastServiceSync: WeatherForecastService
             get() =
                 runBlocking {
-                    val weatherForecastService =
-                        dataStore.data
-                            .map { preferences: Preferences ->
-                                preferences[UserPreferences.preferredWeatherServiceKey]?.let {
-                                    WeatherForecastService.valueOf(it)
-                                } ?: defaultWeatherForecastService
-                            }.first()
+                    val weatherForecastService = preferredWeatherForecastService.first()
                     Timber.d("Returning preferredWeatherServiceSync: $weatherForecastService")
                     return@runBlocking weatherForecastService
                 }
@@ -152,9 +175,17 @@ class PreferencesManager
          * @see savePreferredUpdateInterval
          */
         val preferredUpdateInterval: Flow<Long> =
-            dataStore.data
+            safeDataStoreData
                 .map { preferences: Preferences ->
-                    preferences[UserPreferences.preferredUpdateIntervalKey] ?: DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS
+                    val interval = preferences[UserPreferences.preferredUpdateIntervalKey]
+                    if (interval != null && interval in supportedWeatherUpdateInterval) {
+                        interval
+                    } else {
+                        if (interval != null) {
+                            Timber.w("Unsupported update interval: $interval, falling back to default")
+                        }
+                        DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS
+                    }
                 }
 
         val preferredUpdateIntervalSync: Long
@@ -169,8 +200,15 @@ class PreferencesManager
          * @see preferredUpdateInterval
          */
         suspend fun savePreferredUpdateInterval(interval: Long) {
+            val validInterval =
+                if (interval in supportedWeatherUpdateInterval) {
+                    interval
+                } else {
+                    Timber.w("Unsupported update interval: $interval, normalizing to default")
+                    DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS
+                }
             dataStore.edit { preferences: MutablePreferences ->
-                preferences[UserPreferences.preferredUpdateIntervalKey] = interval
+                preferences[UserPreferences.preferredUpdateIntervalKey] = validInterval
             }
         }
 
@@ -180,7 +218,7 @@ class PreferencesManager
          * @see setOnboardingCompleted
          */
         val isOnboardingCompleted: Flow<Boolean> =
-            dataStore.data
+            safeDataStoreData
                 .map { preferences: Preferences ->
                     preferences[UserPreferences.onboardingCompletedKey] ?: false
                 }
@@ -226,7 +264,7 @@ class PreferencesManager
          * @see saveLastWeatherCheckTime
          */
         val lastWeatherCheckTime: Flow<Long> =
-            dataStore.data
+            safeDataStoreData
                 .map { preferences: Preferences ->
                     preferences[UserPreferences.lastWeatherCheckTimeKey] ?: 0L
                 }
