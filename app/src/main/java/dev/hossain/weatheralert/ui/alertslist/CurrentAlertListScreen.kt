@@ -111,6 +111,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.parcelize.Parcelize
 import timber.log.Timber
@@ -286,20 +287,41 @@ class CurrentWeatherAlertPresenter
                     }
 
                     is CurrentWeatherAlertScreen.Event.AlertRemoved -> {
-                        val updatedTiles = requireNotNull(weatherTiles).toMutableList()
-                        deletedItemIndex = updatedTiles.indexOf(event.item)
-                        updatedTiles.remove(event.item)
-                        weatherTiles = updatedTiles
-                        scope.launch {
-                            alertDao.deleteAlertById(event.item.alertId)
-                            // Triggers alert is deleted and allows user to `UNDO`
-                            recentlyDeletedAlert = event.item
+                        val updatedTiles = weatherTiles.orEmpty().toMutableList()
+                        val removedIndex = updatedTiles.indexOfFirst { it.alertId == event.item.alertId }
+                        if (removedIndex == -1) {
+                            userMessage = "Couldn't find that alert. Please refresh and try again."
+                        } else {
+                            deletedItemIndex = removedIndex
+                            updatedTiles.removeAt(removedIndex)
+                            weatherTiles = updatedTiles
+                            scope.launch {
+                                try {
+                                    alertDao.deleteAlertById(event.item.alertId)
+                                    // Triggers alert is deleted and allows user to `UNDO`
+                                    recentlyDeletedAlert = event.item
+                                } catch (error: CancellationException) {
+                                    throw error
+                                } catch (error: Exception) {
+                                    Timber.e(error, "Failed to delete alert ${event.item.alertId}")
+                                    val restoredTiles = weatherTiles.orEmpty().toMutableList()
+                                    restoredTiles.add(
+                                        deletedItemIndex.coerceIn(0, restoredTiles.size),
+                                        event.item,
+                                    )
+                                    weatherTiles = restoredTiles
+                                    userMessage = "Couldn't delete alert. Please try again."
+                                }
+                            }
                         }
                     }
 
                     is CurrentWeatherAlertScreen.Event.UndoDelete -> {
-                        val updatedTiles = requireNotNull(weatherTiles).toMutableList()
-                        updatedTiles.add(deletedItemIndex, event.item)
+                        val updatedTiles = weatherTiles.orEmpty().toMutableList()
+                        updatedTiles.add(
+                            deletedItemIndex.coerceIn(0, updatedTiles.size),
+                            event.item,
+                        )
                         weatherTiles = updatedTiles
                         scope.launch {
                             val alert: UserCityAlert? = forecastAlerts.find { it.alert.id == event.item.alertId }

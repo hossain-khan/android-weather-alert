@@ -116,6 +116,36 @@ class AppDatabaseMigrationTest {
         assertNoForeignKeyViolations(databaseName)
     }
 
+    @Test
+    fun `version 8 history survives deleting its alert with a null foreign key`() {
+        val databaseName = newDatabaseName("v8")
+        createDatabaseAtVersion(databaseName, version = 8)
+        seedAlert(databaseName)
+        insertAlertHistory(databaseName, historyId = 20, alertId = ALERT_ID)
+
+        val database = buildAppDatabase(context, databaseName)
+        try {
+            runBlocking {
+                val historyBefore = database.alertHistoryDao().getAll()
+                assertThat(historyBefore).hasSize(1)
+                assertThat(historyBefore.single().alertId).isEqualTo(ALERT_ID)
+                assertThat(historyBefore.single().cityName).isEqualTo("Toronto")
+
+                database.alertDao().deleteAlertById(ALERT_ID)
+
+                assertThat(database.alertDao().getAll()).isEmpty()
+                val historyAfter = database.alertHistoryDao().getAll()
+                assertThat(historyAfter).hasSize(1)
+                assertThat(historyAfter.single().alertId).isNull()
+                assertThat(historyAfter.single().cityName).isEqualTo("Toronto")
+            }
+        } finally {
+            database.close()
+        }
+
+        assertNoForeignKeyViolations(databaseName)
+    }
+
     private fun createDatabaseAtVersion(
         databaseName: String,
         version: Int,
@@ -188,6 +218,24 @@ class AppDatabaseMigrationTest {
                 VALUES
                 ('$name', '$name', 0.0, 0.0, 'Canada', 'CA', 'CAN',
                  NULL, NULL, NULL, $cityId)
+                """.trimIndent(),
+            )
+        }
+    }
+
+    private fun insertAlertHistory(
+        databaseName: String,
+        historyId: Long,
+        alertId: Long,
+    ) {
+        withWritableDatabase(databaseName) { database ->
+            database.execSQL(
+                """
+                INSERT INTO `alert_history`
+                (`id`, `alert_id`, `triggered_at`, `weather_value`, `threshold_value`,
+                 `city_name`, `alert_category`)
+                VALUES
+                ($historyId, $alertId, 1700000000000, 12.0, 5.0, 'Toronto', 'SNOW_FALL')
                 """.trimIndent(),
             )
         }

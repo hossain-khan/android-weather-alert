@@ -100,6 +100,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.parcelize.Parcelize
 import timber.log.Timber
@@ -214,8 +215,15 @@ class WeatherAlertDetailsPresenter
 
                     WeatherAlertDetailsScreen.Event.DeleteAlert -> {
                         scope.launch {
-                            alertDao.deleteAlertById(screen.alertId)
-                            navigator.pop()
+                            try {
+                                alertDao.deleteAlertById(screen.alertId)
+                                navigator.pop()
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (error: Exception) {
+                                Timber.e(error, "Failed to delete alert ${screen.alertId}")
+                                snackbarData = SnackbarData("Couldn't delete alert. Please try again.") {}
+                            }
                         }
                     }
 

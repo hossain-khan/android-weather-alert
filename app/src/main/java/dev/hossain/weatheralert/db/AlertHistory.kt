@@ -12,6 +12,9 @@ import dev.hossain.weatheralert.datamodel.WeatherAlertCategory
  * This entity stores records of when alerts were triggered and their associated values.
  * Historical data persists independently of the alert configuration - when an alert is deleted,
  * its history records remain for future reference and analysis.
+ *
+ * `alert_id` is nullable and uses `ON DELETE SET NULL` so deleting an alert does not fail
+ * or remove its history. The row keeps its own denormalized city/category/threshold data.
  */
 @Entity(
     tableName = "alert_history",
@@ -20,15 +23,15 @@ import dev.hossain.weatheralert.datamodel.WeatherAlertCategory
             entity = Alert::class,
             parentColumns = ["id"],
             childColumns = ["alert_id"],
-            // NO_ACTION: History persists even after alert deletion for historical record keeping
-            onDelete = ForeignKey.NO_ACTION,
+            // History outlives the alert: the foreign key is cleared on delete.
+            onDelete = ForeignKey.SET_NULL,
         ),
     ],
     indices = [Index(value = ["alert_id"]), Index(value = ["triggered_at"])],
 )
 data class AlertHistory(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    @ColumnInfo(name = "alert_id") val alertId: Long,
+    @ColumnInfo(name = "alert_id") val alertId: Long?,
     @ColumnInfo(name = "triggered_at") val triggeredAt: Long,
     @ColumnInfo(name = "weather_value") val weatherValue: Double,
     @ColumnInfo(name = "threshold_value") val thresholdValue: Float,

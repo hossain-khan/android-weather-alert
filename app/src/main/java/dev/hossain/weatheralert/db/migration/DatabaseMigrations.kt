@@ -9,5 +9,5 @@ import androidx.room.migration.Migration
  * migrations that need custom data handling.
  */
 internal object DatabaseMigrations {
-    val ALL: Array<Migration> = arrayOf(MigrationFrom5To6)
+    val ALL: Array<Migration> = arrayOf(MigrationFrom5To6, MigrationFrom8To9)
 }
