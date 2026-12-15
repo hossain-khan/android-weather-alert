@@ -68,7 +68,10 @@ class WeatherAlertAppComponentFactory : AppComponentFactory() {
         className: String,
         intent: Intent?,
     ): Activity =
-        getInstance(classLoader, className, activityProviders)
+        // Robolectric builds activities without going through instantiateApplicationCompat, so the
+        // map can be missing in tests. Falling back to the default instantiation is safe because
+        // activities take no constructor arguments.
+        getInstance(classLoader, className, activityProviders ?: emptyMap())
             ?: super.instantiateActivityCompat(classLoader, className, intent)
 
     /**
@@ -86,7 +89,7 @@ class WeatherAlertAppComponentFactory : AppComponentFactory() {
     ): Application {
         val app = super.instantiateApplicationCompat(classLoader, className)
         // Retrieve the Metro app graph and the activity providers from it
-        activityProviders = (app as WeatherAlertApp).appGraph.activityProviders
+        activityProviders = (app as? WeatherAlertApp)?.appGraph?.activityProviders
         return app
     }
 
@@ -98,6 +101,6 @@ class WeatherAlertAppComponentFactory : AppComponentFactory() {
      * This map is initialized when the application is created via the Metro dependency graph.
      */
     companion object {
-        private lateinit var activityProviders: Map<KClass<out Activity>, () -> Activity>
+        private var activityProviders: Map<KClass<out Activity>, () -> Activity>? = null
     }
 }

@@ -46,6 +46,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -140,7 +141,16 @@ data class CurrentWeatherAlertScreen(
 
         data object AddNewAlertClicked : Event
 
+        /**
+         * The pending undo prompt has been shown/handled.
+         */
         data object MessageShown : Event
+
+        /**
+         * The error message has been shown. Kept separate from [MessageShown] so acknowledging an
+         * error does not discard a pending undo prompt for another deletion.
+         */
+        data object UserMessageShown : Event
 
         data object SettingsClicked : Event
 
@@ -334,8 +344,11 @@ class CurrentWeatherAlertPresenter
                     }
 
                     CurrentWeatherAlertScreen.Event.MessageShown -> {
-                        userMessage = null
                         recentlyDeletedAlert = null
+                    }
+
+                    CurrentWeatherAlertScreen.Event.UserMessageShown -> {
+                        userMessage = null
                     }
 
                     CurrentWeatherAlertScreen.Event.SettingsClicked -> {
@@ -384,6 +397,18 @@ class CurrentWeatherAlertPresenter
             ): CurrentWeatherAlertPresenter
         }
     }
+
+/**
+ * Identity of the message the single snackbar owner is currently showing.
+ *
+ * An active error takes priority and keeps the key stable, so a deletion completing while the
+ * error is visible cannot restart (and thereby extend) that error's timeout. Only once the error
+ * is acknowledged does the key fall through to the pending undo prompt.
+ */
+internal fun snackbarKey(
+    userMessage: String?,
+    deletedAlertId: Long?,
+): Any? = userMessage ?: deletedAlertId
 
 @OptIn(ExperimentalMaterial3Api::class)
 @CircuitInject(CurrentWeatherAlertScreen::class, AppScope::class)
@@ -460,6 +485,11 @@ fun CurrentWeatherAlerts(
                     .padding(contentPaddingValues)
                     .padding(horizontal = MaterialTheme.dimensions.horizontalScreenPadding),
         ) {
+            if (state.isNetworkUnavailable) {
+                OfflineStatusBanner()
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
             if (state.tiles == null) {
                 // Show loading indicator in the middle of the screen
                 LoadingAlertsProgressUi()
@@ -480,38 +510,60 @@ fun CurrentWeatherAlerts(
             }
         }
     }
-    LaunchedEffect(state.userMessage) {
-        state.userMessage?.let { message ->
-            snackbarHostState.showSnackbar(message)
-            state.eventSink(CurrentWeatherAlertScreen.Event.MessageShown)
-        }
-    }
+    // Single snackbar owner. Previously three effects shared the host, and the offline message
+    // used SnackbarDuration.Indefinite, so while offline the undo prompt and error messages queued
+    // behind it and never appeared. Offline state is now an inline banner instead.
+    //
+    // Keyed so that a pending-undo change cannot restart an error that is already showing: while
+    // an error is active the key stays on the error message, so new deletions only surface once the
+    // error has been acknowledged.
+    LaunchedEffect(snackbarKey(state.userMessage, state.recentlyDeletedAlert?.alertId)) {
+        val errorMessage = state.userMessage
+        val deletedAlert = state.recentlyDeletedAlert
+        when {
+            errorMessage != null -> {
+                snackbarHostState.showSnackbar(errorMessage)
+                // Only clear the error: a pending undo for another deletion must still be shown
+                // after this message.
+                state.eventSink(CurrentWeatherAlertScreen.Event.UserMessageShown)
+            }
 
-    LaunchedEffect(state.isNetworkUnavailable) {
-        if (state.isNetworkUnavailable) {
-            snackbarHostState.showSnackbar(
-                message = "ⓘ Network is unavailable.",
-                duration = SnackbarDuration.Indefinite,
-            )
-        } else {
-            snackbarHostState.currentSnackbarData?.dismiss()
-        }
-    }
-
-    LaunchedEffect(state.recentlyDeletedAlert) {
-        state.recentlyDeletedAlert?.let { alert ->
-            val result =
-                snackbarHostState.showSnackbar(
-                    message = "Alert for ${alert.cityInfo} removed.",
-                    actionLabel = "Undo",
-                    duration = SnackbarDuration.Short,
-                )
-            if (result == SnackbarResult.ActionPerformed) {
-                state.eventSink(CurrentWeatherAlertScreen.Event.UndoDelete(alert))
-            } else if (result == SnackbarResult.Dismissed) {
+            deletedAlert != null -> {
+                val result =
+                    snackbarHostState.showSnackbar(
+                        message = "Alert for ${deletedAlert.cityInfo} removed.",
+                        actionLabel = "Undo",
+                        duration = SnackbarDuration.Short,
+                    )
+                if (result == SnackbarResult.ActionPerformed) {
+                    state.eventSink(CurrentWeatherAlertScreen.Event.UndoDelete(deletedAlert))
+                }
+                // Clear the pending snackbar state so a later message cannot re-show this one.
                 state.eventSink(CurrentWeatherAlertScreen.Event.MessageShown)
             }
         }
+    }
+}
+
+/**
+ * Non-blocking offline indicator.
+ *
+ * This used to be an indefinite snackbar, which occupied the snackbar queue and prevented the
+ * delete-undo prompt and error messages from ever being shown while offline.
+ */
+@Composable
+fun OfflineStatusBanner(modifier: Modifier = Modifier) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        shape = RoundedCornerShape(8.dp),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = "ⓘ Network is unavailable. Showing the last saved forecasts.",
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        )
     }
 }
 

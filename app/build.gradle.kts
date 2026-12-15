@@ -289,6 +289,7 @@ dependencies {
     testImplementation(libs.okhttp.mock.webserver)
     testImplementation(libs.retrofit.mock.server)
     testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.ui.test.junit4)
 }
 
 ksp {
