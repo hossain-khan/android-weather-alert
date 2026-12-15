@@ -6,14 +6,9 @@ import com.openmeteo.api.common.time.Timezone
 import com.openmeteo.api.common.units.PrecipitationUnit
 import com.openmeteo.api.common.units.TemperatureUnit
 import com.openmeteo.api.model.OpenMeteoForecastResponse
-import dev.hossain.weatheralert.datamodel.AppForecastData
-import dev.hossain.weatheralert.datamodel.CUMULATIVE_DATA_HOURS_24
-import dev.hossain.weatheralert.datamodel.Rain
-import dev.hossain.weatheralert.datamodel.Snow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.time.Instant
-import java.time.ZoneId
+import java.time.Clock
 
 /**
  * Service to interact with OpenMeteo API.
@@ -25,6 +20,7 @@ interface OpenMeteoService {
     suspend fun getWeatherForecast(
         latitude: Float,
         longitude: Float,
+        clock: Clock,
     ): OpenMeteoForecastResponse
 }
 
@@ -33,6 +29,7 @@ class OpenMeteoServiceImpl constructor() : OpenMeteoService {
     override suspend fun getWeatherForecast(
         latitude: Float,
         longitude: Float,
+        clock: Clock,
     ): OpenMeteoForecastResponse =
         withContext(Dispatchers.IO) {
             val om =
@@ -50,94 +47,40 @@ class OpenMeteoServiceImpl constructor() : OpenMeteoService {
                             Forecast.Hourly {
                                 listOf(snowfall, snowDepth, rain)
                             }
-                        daily =
-                            Forecast.Daily {
-                                listOf(snowfallSum, rainSum)
-                            }
                         forecastDays = 3
                         temperatureUnit = TemperatureUnit.Celsius
                         precipitationUnit = PrecipitationUnit.Millimeters
                         timezone = Timezone.auto
                     }.getOrThrow()
 
-            val currentTimestamp = System.currentTimeMillis()
-            var dailyCumulativeSnow = 0.0
-            var nextDaySnow = 0.0
-            var dailyCumulativeRain = 0.0
-            var nextDayRain = 0.0
-            var hourlyData: List<dev.hossain.weatheralert.datamodel.HourlyPrecipitation> = emptyList()
-            Forecast.Daily.run {
-                forecast.daily.getValue(snowfallSum).run {
-                    nextDaySnow = values.values.firstOrNull() ?: 0.0
-                }
-                forecast.daily.getValue(rainSum).run {
-                    nextDayRain = values.values.firstOrNull() ?: 0.0
-                }
-            }
-            Forecast.Hourly.run {
-                forecast.hourly.getValue(snowfall).run {
-                    values
-                        .filterKeys { it.time > currentTimestamp }
-                        .values
-                        .mapNotNull { it }
-                        .take(CUMULATIVE_DATA_HOURS_24)
-                        .forEach { v ->
-                            dailyCumulativeSnow += v
-                        }
+            val hourlyValues = forecast.toHourlyValues()
 
-                    hourlyData =
-                        values
-                            .filterKeys { it.time > currentTimestamp }
-                            .map {
-                                dev.hossain.weatheralert.datamodel.HourlyPrecipitation(
-                                    // ISO-8601 date-time string.
-                                    isoDateTime =
-                                        Instant
-                                            .ofEpochMilli(it.key.time)
-                                            .atZone(ZoneId.systemDefault())
-                                            .toOffsetDateTime()
-                                            .toString(),
-                                    // Value is in cm, convert to mm
-                                    snow = (it.value ?: 0.0) * 10,
-                                    rain = 0.0, // TODO - for rain loop again
-                                )
-                            }
-                }
-                forecast.hourly.getValue(snowDepth).run {
-                    // This data is not used in the app.
-                }
-                forecast.hourly.getValue(rain).run {
-                    values
-                        .filterKeys { it.time > currentTimestamp }
-                        .values
-                        .mapNotNull { it }
-                        .take(CUMULATIVE_DATA_HOURS_24)
-                        .forEach { v ->
-                            dailyCumulativeRain += v
-                        }
-                }
-            }
             OpenMeteoForecastResponse(
                 appForecastData =
-                    AppForecastData(
+                    buildOpenMeteoForecastData(
                         latitude = latitude.toDouble(),
                         longitude = longitude.toDouble(),
-                        snow =
-                            Snow(
-                                // Value is in cm, convert to mm
-                                dailyCumulativeSnow = dailyCumulativeSnow * 10,
-                                nextDaySnow = nextDaySnow * 10,
-                                weeklyCumulativeSnow = 0.0,
-                            ),
-                        rain =
-                            Rain(
-                                // Value is in cm, convert to mm
-                                dailyCumulativeRain = dailyCumulativeRain * 10,
-                                nextDayRain = nextDayRain * 10,
-                                weeklyCumulativeRain = 0.0,
-                            ),
-                        hourlyPrecipitation = hourlyData,
+                        currentTimeMillis = clock.millis(),
+                        hourly = hourlyValues,
                     ),
             )
         }
 }
+
+@OptIn(Response.ExperimentalGluedUnitTimeStepValues::class)
+private fun Forecast.Response.toHourlyValues(): List<OpenMeteoHourlyValue> =
+    Forecast.Hourly.run {
+        val snowfallValues = hourly.getValue(snowfall).values
+        val rainValues = hourly.getValue(rain).values
+        buildSet {
+            addAll(snowfallValues.keys)
+            addAll(rainValues.keys)
+        }.sortedBy { it.time }
+            .map { time ->
+                OpenMeteoHourlyValue(
+                    timeMillis = time.time,
+                    snowfallCm = snowfallValues[time] ?: 0.0,
+                    rainMm = rainValues[time] ?: 0.0,
+                )
+            }
+    }

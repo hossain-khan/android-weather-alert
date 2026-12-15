@@ -13,6 +13,7 @@ import dev.hossain.weatheralert.datamodel.WeatherApiServiceResponse
 import dev.hossain.weatheralert.datamodel.WeatherForecastService
 import dev.hossain.weatheralert.db.CityForecast
 import dev.hossain.weatheralert.db.CityForecastDao
+import dev.hossain.weatheralert.util.ClockProvider
 import dev.hossain.weatheralert.util.TimeUtil
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
@@ -73,6 +74,7 @@ class WeatherRepositoryImpl
         private val cityForecastDao: CityForecastDao,
         private val timeUtil: TimeUtil,
         private val activeWeatherService: ActiveWeatherService,
+        private val clockProvider: ClockProvider,
     ) : WeatherRepository {
         override suspend fun getDailyForecast(
             alertId: Long,
@@ -247,7 +249,9 @@ class WeatherRepositoryImpl
                 )
             return when (apiResult) {
                 is ApiResult.Success -> {
-                    val convertToForecastData = (apiResult.value as WeatherApiServiceResponse).convertToForecastData()
+                    val convertToForecastData =
+                        (apiResult.value as WeatherApiServiceResponse)
+                            .convertToForecastData(clockProvider.getClock())
                     cacheCityForecastData(alertId, cityId, weatherForecastService, convertToForecastData)
                     ApiResult.success(convertToForecastData)
                 }
@@ -273,7 +277,9 @@ class WeatherRepositoryImpl
                 )
             return when (apiResult) {
                 is ApiResult.Success -> {
-                    val convertToForecastData = (apiResult.value as WeatherApiServiceResponse).convertToForecastData()
+                    val convertToForecastData =
+                        (apiResult.value as WeatherApiServiceResponse)
+                            .convertToForecastData(clockProvider.getClock())
                     cacheCityForecastData(alertId, cityId, weatherForecastService, convertToForecastData)
                     ApiResult.success(convertToForecastData)
                 }
@@ -296,6 +302,7 @@ class WeatherRepositoryImpl
                 openMeteoService.getWeatherForecast(
                     latitude = latitude.toFloat(),
                     longitude = longitude.toFloat(),
+                    clock = clockProvider.getClock(),
                 )
             }.onSuccess {
                 cacheCityForecastData(alertId, cityId, weatherForecastService, it.appForecastData)
@@ -324,7 +331,9 @@ class WeatherRepositoryImpl
                 )
             return when (apiResult) {
                 is ApiResult.Success -> {
-                    val convertToForecastData = (apiResult.value as WeatherApiServiceResponse).convertToForecastData()
+                    val convertToForecastData =
+                        (apiResult.value as WeatherApiServiceResponse)
+                            .convertToForecastData(clockProvider.getClock())
                     cacheCityForecastData(alertId, cityId, weatherForecastService, convertToForecastData)
                     ApiResult.success(convertToForecastData)
                 }

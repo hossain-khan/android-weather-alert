@@ -8,6 +8,9 @@ import io.tomorrow.api.model.WeatherResponse
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
 import java.util.TimeZone
 
 /**
@@ -32,23 +35,24 @@ class WeatherResponseConverterTest {
     fun convertsBostonWeatherResponseToAppForecastData() {
         val weatherResponse = loadWeatherResponseFromJson("tomorrow-io-boston-forecast-2025-01-10.json")
 
-        val result = weatherResponse.convertToForecastData()
+        val result = weatherResponse.convertToForecastData(clockAt("2025-01-10T17:00:00Z"))
 
         assertThat(result.latitude).isEqualTo(42.3478)
         assertThat(result.longitude).isEqualTo(-71.0466)
-        assertThat(result.snow.dailyCumulativeSnow).isEqualTo(21.59)
-        assertThat(result.snow.nextDaySnow).isEqualTo(0.0)
+        assertThat(result.snow.dailyCumulativeSnow).isWithin(0.001).of(215.9)
+        assertThat(result.snow.nextDaySnow).isWithin(0.001).of(215.9)
         assertThat(result.snow.weeklyCumulativeSnow).isEqualTo(0.0)
         assertThat(result.rain.dailyCumulativeRain).isEqualTo(0.0)
         assertThat(result.rain.nextDayRain).isEqualTo(0.0)
         assertThat(result.rain.weeklyCumulativeRain).isEqualTo(0.0)
+        assertThat(result.hourlyPrecipitation.sumOf { it.snow }).isWithin(0.001).of(215.9)
     }
 
     @Test
     fun convertsBostonWeatherResponseToAppForecastData_hourlyDateTimeUpdatedToLocalZone() {
         val weatherResponse = loadWeatherResponseFromJson("tomorrow-io-boston-forecast-2025-01-10.json")
 
-        val result = weatherResponse.convertToForecastData()
+        val result = weatherResponse.convertToForecastData(clockAt("2025-01-10T17:00:00Z"))
 
         assertThat(result.hourlyPrecipitation.size).isEqualTo(120)
 
@@ -61,23 +65,24 @@ class WeatherResponseConverterTest {
     fun convertsOshawaWeatherResponseToAppForecastData() {
         val weatherResponse = loadWeatherResponseFromJson("tomorrow-io-oshawa-forecast-2025-01-10.json")
 
-        val result = weatherResponse.convertToForecastData()
+        val result = weatherResponse.convertToForecastData(clockAt("2025-01-10T17:00:00Z"))
 
         assertThat(result.latitude).isEqualTo(43.9)
         assertThat(result.longitude).isEqualTo(-78.85)
-        assertThat(result.snow.dailyCumulativeSnow).isEqualTo(55.040000000000006)
-        assertThat(result.snow.nextDaySnow).isEqualTo(0.0)
+        assertThat(result.snow.dailyCumulativeSnow).isWithin(0.001).of(550.4)
+        assertThat(result.snow.nextDaySnow).isWithin(0.001).of(369.7)
         assertThat(result.snow.weeklyCumulativeSnow).isEqualTo(0.0)
         assertThat(result.rain.dailyCumulativeRain).isEqualTo(0.0)
         assertThat(result.rain.nextDayRain).isEqualTo(0.0)
         assertThat(result.rain.weeklyCumulativeRain).isEqualTo(0.0)
+        assertThat(result.hourlyPrecipitation.sumOf { it.snow }).isWithin(0.001).of(776.8)
     }
 
     @Test
     fun convertsWeatherResponseWithEmptyHourlyAndDailyForecasts() {
         val weatherResponse = loadWeatherResponseFromJson("tomorrow-weather-empty-forecasts.json")
 
-        val result = weatherResponse.convertToForecastData()
+        val result = weatherResponse.convertToForecastData(clockAt("2025-01-10T17:00:00Z"))
 
         assertThat(result.latitude).isEqualTo(40.7128)
         assertThat(result.longitude).isEqualTo(-74.0060)
@@ -93,7 +98,7 @@ class WeatherResponseConverterTest {
     fun handlesNullSnowAndRainVolumes() {
         val weatherResponse = loadWeatherResponseFromJson("tomorrow-weather-null-snow-rain.json")
 
-        val result = weatherResponse.convertToForecastData()
+        val result = weatherResponse.convertToForecastData(clockAt("2025-01-10T17:00:00Z"))
 
         assertThat(result.latitude).isEqualTo(42.3478)
         assertThat(result.longitude).isEqualTo(-71.0466)
@@ -104,6 +109,8 @@ class WeatherResponseConverterTest {
         assertThat(result.rain.nextDayRain).isEqualTo(0.0)
         assertThat(result.rain.weeklyCumulativeRain).isEqualTo(0.0)
     }
+
+    private fun clockAt(instant: String): Clock = Clock.fixed(Instant.parse(instant), ZoneId.systemDefault())
 
     // Helper method to load WeatherResponse from JSON
     private fun loadWeatherResponseFromJson(fileName: String): WeatherApiServiceResponse {

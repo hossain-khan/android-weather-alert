@@ -16,7 +16,7 @@ data class WeatherResponse(
     /** Timelines providing weather data across different intervals. */
     @Json(name = "timelines") val timelines: Timelines,
 ) : WeatherApiServiceResponse {
-    override fun convertToForecastData(clock: Clock): AppForecastData = this.toForecastData()
+    override fun convertToForecastData(clock: Clock): AppForecastData = this.toForecastData(clock)
 }
 
 /**

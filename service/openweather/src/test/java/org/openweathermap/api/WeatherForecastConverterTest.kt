@@ -8,6 +8,9 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.openweathermap.api.model.WeatherForecast
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
 import java.util.TimeZone
 
 /**
@@ -32,23 +35,25 @@ class WeatherForecastConverterTest {
     fun convertsWeatherForecastToAppForecastData() {
         val weatherForecast = loadWeatherForecastFromJson("open-weather-hourly-snow-oshawa.json")
 
-        val result = weatherForecast.convertToForecastData()
+        val result = weatherForecast.convertToForecastData(clockAt("2025-01-04T17:00:00Z"))
 
         assertThat(result.latitude).isEqualTo(43.9319)
         assertThat(result.longitude).isEqualTo(-78.851)
-        assertThat(result.snow.dailyCumulativeSnow).isEqualTo(38.7)
-        assertThat(result.snow.nextDaySnow).isEqualTo(2.06)
+        assertThat(result.snow.dailyCumulativeSnow).isWithin(0.001).of(3.03)
+        assertThat(result.snow.nextDaySnow).isEqualTo(2.07)
         assertThat(result.snow.weeklyCumulativeSnow).isEqualTo(0.0)
         assertThat(result.rain.dailyCumulativeRain).isEqualTo(0.0)
         assertThat(result.rain.nextDayRain).isEqualTo(0.0)
         assertThat(result.rain.weeklyCumulativeRain).isEqualTo(0.0)
+        // Metric snow.1h is already millimetres; it must not be multiplied by 10.
+        assertThat(result.hourlyPrecipitation.sumOf { it.snow }).isWithin(0.001).of(4.03)
     }
 
     @Test
     fun convertsWeatherForecastToAppForecastData_withHourlyData() {
         val weatherForecast = loadWeatherForecastFromJson("open-weather-hourly-rain-colombo.json")
 
-        val result = weatherForecast.convertToForecastData()
+        val result = weatherForecast.convertToForecastData(clockAt("2025-01-31T17:00:00Z"))
 
         // Validate hourly data
         assertThat(result.hourlyPrecipitation.size).isEqualTo(48)
@@ -65,7 +70,7 @@ class WeatherForecastConverterTest {
     fun convertsRainyWeatherForecastWithNoSnow() {
         val weatherForecast = loadWeatherForecastFromJson("open-weather-yazoo-city-mississippi-raining.json")
 
-        val result = weatherForecast.convertToForecastData()
+        val result = weatherForecast.convertToForecastData(clockAt("2025-01-05T17:00:00Z"))
 
         assertThat(result.latitude).isEqualTo(32.864)
         assertThat(result.longitude).isEqualTo(-90.43)
@@ -73,7 +78,7 @@ class WeatherForecastConverterTest {
         assertThat(result.snow.nextDaySnow).isEqualTo(0.0)
         assertThat(result.snow.weeklyCumulativeSnow).isEqualTo(0.0)
         assertThat(result.rain.dailyCumulativeRain).isEqualTo(8.85)
-        assertThat(result.rain.nextDayRain).isEqualTo(10.64)
+        assertThat(result.rain.nextDayRain).isEqualTo(0.0)
         assertThat(result.rain.weeklyCumulativeRain).isEqualTo(0.0)
     }
 
@@ -81,7 +86,7 @@ class WeatherForecastConverterTest {
     fun handlesNullSnowAndRainVolumes() {
         val weatherForecast = loadWeatherForecastFromJson("open-weather-null-snow-rain.json")
 
-        val result = weatherForecast.convertToForecastData()
+        val result = weatherForecast.convertToForecastData(clockAt("2025-01-05T17:00:00Z"))
 
         assertThat(result.latitude).isEqualTo(10.20)
         assertThat(result.longitude).isEqualTo(-30.40)
@@ -97,7 +102,7 @@ class WeatherForecastConverterTest {
     fun `given light snow on oshawa city further out - does not show snow in next 24 hours`() {
         val weatherForecast = loadWeatherForecastFromJson("open-weather-oshawa-2025-02-25-light-snow.json")
 
-        val result = weatherForecast.convertToForecastData()
+        val result = weatherForecast.convertToForecastData(clockAt("2025-02-25T17:00:00Z"))
 
         assertThat(result.latitude).isEqualTo(43.9)
         assertThat(result.longitude).isEqualTo(-78.85)
@@ -105,9 +110,11 @@ class WeatherForecastConverterTest {
         assertThat(result.snow.nextDaySnow).isEqualTo(0.0)
         assertThat(result.snow.weeklyCumulativeSnow).isEqualTo(0.0)
         assertThat(result.rain.dailyCumulativeRain).isEqualTo(0.87)
-        assertThat(result.rain.nextDayRain).isEqualTo(0.87)
+        assertThat(result.rain.nextDayRain).isEqualTo(0.0)
         assertThat(result.rain.weeklyCumulativeRain).isEqualTo(0.0)
     }
+
+    private fun clockAt(instant: String): Clock = Clock.fixed(Instant.parse(instant), ZoneId.systemDefault())
 
     // Helper method to load WeatherForecast from JSON
     private fun loadWeatherForecastFromJson(fileName: String): WeatherApiServiceResponse {
