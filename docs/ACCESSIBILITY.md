@@ -26,7 +26,7 @@ Alert cards include comprehensive semantic descriptions that provide full contex
 Threshold: 25mm. 
 Next 24 hours forecast: 11mm. 
 Alert is active. 
-Double tap to view details, swipe left to delete."
+Double tap to view details."
 ```
 
 This ensures TalkBack users understand:
@@ -34,7 +34,8 @@ This ensures TalkBack users understand:
 - The location
 - The configured threshold
 - The current forecast status
-- Available actions
+- Available actions (deleting the alert is exposed as an accessibility action, so it does not
+  depend on a swipe gesture)
 
 ### 3. Proper Focus Order
 
@@ -77,7 +78,7 @@ To test the app's accessibility:
 3. **Test Key Actions**:
    - Adding a new alert
    - Viewing alert details
-   - Deleting an alert (swipe to dismiss)
+   - Deleting an alert (swipe to dismiss, or the "Delete alert" accessibility action)
    - Accessing menu items
    - Changing settings
 
