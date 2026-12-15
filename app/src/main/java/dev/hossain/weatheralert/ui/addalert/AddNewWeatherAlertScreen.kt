@@ -84,8 +84,8 @@ import dev.hossain.weatheralert.R
 import dev.hossain.weatheralert.data.DEFAULT_RAIN_THRESHOLD
 import dev.hossain.weatheralert.data.DEFAULT_SNOW_THRESHOLD
 import dev.hossain.weatheralert.data.PreferencesManager
+import dev.hossain.weatheralert.data.SaveAlertUseCase
 import dev.hossain.weatheralert.data.SnackbarData
-import dev.hossain.weatheralert.data.WeatherRepository
 import dev.hossain.weatheralert.data.iconRes
 import dev.hossain.weatheralert.datamodel.WeatherAlertCategory
 import dev.hossain.weatheralert.datamodel.WeatherForecastService
@@ -161,7 +161,7 @@ class AddWeatherAlertPresenter
         @Assisted private val navigator: Navigator,
         private val preferencesManager: PreferencesManager,
         private val database: AppDatabase,
-        private val weatherRepository: WeatherRepository,
+        private val saveAlertUseCase: SaveAlertUseCase,
         private val analytics: Analytics,
     ) : Presenter<AddNewWeatherAlertScreen.State> {
         @Composable
@@ -216,142 +216,40 @@ class AddWeatherAlertPresenter
                         isSaveButtonEnabled = false
 
                         scope.launch {
-                            // ❌ Wrong, should show toast message instead that you must select from dropdown
-                            val city = selectedCity ?: throw IllegalStateException("City not selected")
+                            val city = selectedCity
+                            if (city == null) {
+                                Timber.w("Save requested without a selected city")
+                                isApiCallInProgress = false
+                                isSaveButtonEnabled = true
+                                snackbarData = SnackbarData("Please pick a city from the suggestions first.") {}
+                                return@launch
+                            }
 
-                            // Preemptively add alert record to database to get the alert id
-                            val addedAlertId =
-                                database.alertDao().insertAlert(
-                                    Alert(
-                                        cityId = city.id,
-                                        alertCategory = event.selectedAlertType,
-                                        threshold =
-                                            when (event.selectedAlertType) {
-                                                WeatherAlertCategory.SNOW_FALL -> event.snowThreshold
-                                                WeatherAlertCategory.RAIN_FALL -> event.rainThreshold
-                                            },
-                                        notes = reminderNotes,
-                                    ),
+                            val outcome =
+                                saveAlertUseCase.save(
+                                    city = city,
+                                    alertCategory = event.selectedAlertType,
+                                    threshold =
+                                        when (event.selectedAlertType) {
+                                            WeatherAlertCategory.SNOW_FALL -> event.snowThreshold
+                                            WeatherAlertCategory.RAIN_FALL -> event.rainThreshold
+                                        },
+                                    notes = reminderNotes,
                                 )
-                            Timber.d("Added new alert for ${city.cityName} city with ID: $addedAlertId")
 
-                            val dailyForecast =
-                                weatherRepository.getDailyForecast(
-                                    alertId = addedAlertId,
-                                    cityId = city.id,
-                                    latitude = city.lat,
-                                    longitude = city.lng,
-                                    skipCache = true,
-                                )
-                            when (dailyForecast) {
-                                is ApiResult.Success -> {
-                                    // Indicates forecast is loaded and alert record was already added above
-                                    // Go back to alert list on success
+                            when (outcome) {
+                                SaveAlertUseCase.Outcome.Success -> {
+                                    // Alert persisted and its first forecast cached - back to the list.
                                     navigator.pop()
                                 }
 
-                                is ApiResult.Failure.ApiFailure -> {
-                                    Timber.w("API error, failed to save alert settings")
+                                is SaveAlertUseCase.Outcome.ForecastFailure -> {
                                     isApiCallInProgress = false
                                     isSaveButtonEnabled = true
-                                    snackbarData =
-                                        SnackbarData(message = "Failed to save alert settings. Please try again later.") {}
+                                    snackbarData = saveFailureSnackbar(outcome.failure, selectedApiService)
                                 }
 
-                                is ApiResult.Failure.HttpFailure -> {
-                                    Timber.w("HTTP error, failed to save alert settings")
-
-                                    // Rollback the alert if forecast loading fails
-                                    removeAlertRecordOnFailedForecast(addedAlertId)
-
-                                    isApiCallInProgress = false
-                                    isSaveButtonEnabled = true
-                                    when (dailyForecast.code) {
-                                        OpenWeatherService.ERROR_HTTP_UNAUTHORIZED -> {
-                                            snackbarData =
-                                                SnackbarData(
-                                                    message =
-                                                        "The weather API is likely exhausted or not active. " +
-                                                            "Please add your own API key.",
-                                                    actionLabel = "Add Key",
-                                                ) {
-                                                    navigator.goTo(
-                                                        BringYourOwnApiKeyScreen(
-                                                            weatherApiService = selectedApiService!!,
-                                                            isOriginatedFromError = true,
-                                                        ),
-                                                    )
-                                                }
-                                        }
-
-                                        TomorrowIoService.ERROR_HTTP_FORBIDDEN -> {
-                                            snackbarData =
-                                                SnackbarData(
-                                                    message =
-                                                        "The weather API is likely exhausted or not active. " +
-                                                            "Please add your own API key.",
-                                                    actionLabel = "Add Key",
-                                                ) {
-                                                    navigator.goTo(
-                                                        BringYourOwnApiKeyScreen(
-                                                            weatherApiService = selectedApiService!!,
-                                                            isOriginatedFromError = true,
-                                                        ),
-                                                    )
-                                                }
-                                        }
-
-                                        OpenWeatherService.ERROR_HTTP_NOT_FOUND -> {
-                                            snackbarData =
-                                                SnackbarData(
-                                                    message =
-                                                        "The weather API is unable to find a forecast for the city you have selected. " +
-                                                            "Please try a different nearby city.",
-                                                ) {}
-                                        }
-
-                                        OpenWeatherService.ERROR_HTTP_TOO_MANY_REQUESTS -> {
-                                            snackbarData =
-                                                SnackbarData(
-                                                    message =
-                                                        "This public API key's rate limit has been exceeded. " +
-                                                            "Please add your own API key.",
-                                                    actionLabel = "Add Key",
-                                                ) {
-                                                    navigator.goTo(
-                                                        BringYourOwnApiKeyScreen(
-                                                            weatherApiService = selectedApiService!!,
-                                                            isOriginatedFromError = true,
-                                                        ),
-                                                    )
-                                                }
-                                        }
-
-                                        else -> {
-                                            snackbarData =
-                                                SnackbarData(message = "Failed to save alert settings. Please try again later.") {}
-                                        }
-                                    }
-                                }
-
-                                is ApiResult.Failure.NetworkFailure -> {
-                                    Timber.e(dailyForecast.error, "Network error, failed to save alert settings")
-
-                                    // Rollback the alert if forecast loading fails
-                                    removeAlertRecordOnFailedForecast(addedAlertId)
-
-                                    isApiCallInProgress = false
-                                    isSaveButtonEnabled = true
-                                    snackbarData =
-                                        SnackbarData(message = "Network error. Please check your internet connection.") {}
-                                }
-
-                                is ApiResult.Failure.UnknownFailure -> {
-                                    Timber.e(dailyForecast.error, "Unknown failure, failed to save alert settings")
-
-                                    // Rollback the alert if forecast loading fails
-                                    removeAlertRecordOnFailedForecast(addedAlertId)
-
+                                SaveAlertUseCase.Outcome.UnexpectedError -> {
                                     isApiCallInProgress = false
                                     isSaveButtonEnabled = true
                                     snackbarData =
@@ -400,8 +298,76 @@ class AddWeatherAlertPresenter
             }
         }
 
-        private suspend fun removeAlertRecordOnFailedForecast(addedAlertId: Long) {
-            database.alertDao().deleteAlertById(addedAlertId)
+        /**
+         * Maps every save failure type to its user-facing message, so no failure branch can
+         * forget the rollback performed by the caller.
+         */
+        private fun saveFailureSnackbar(
+            failure: ApiResult.Failure<Unit>,
+            apiService: WeatherForecastService?,
+        ): SnackbarData =
+            when (failure) {
+                is ApiResult.Failure.ApiFailure -> {
+                    SnackbarData(message = "Failed to save alert settings. Please try again later.") {}
+                }
+
+                is ApiResult.Failure.NetworkFailure -> {
+                    SnackbarData(message = "Network error. Please check your internet connection.") {}
+                }
+
+                is ApiResult.Failure.UnknownFailure -> {
+                    SnackbarData(message = "Failed to save alert settings. Please try again later.") {}
+                }
+
+                is ApiResult.Failure.HttpFailure -> {
+                    saveHttpFailureSnackbar(failure.code, apiService)
+                }
+            }
+
+        private fun saveHttpFailureSnackbar(
+            code: Int,
+            apiService: WeatherForecastService?,
+        ): SnackbarData {
+            val addKeySnackbar: (String) -> SnackbarData = { message ->
+                if (apiService == null) {
+                    SnackbarData(message = message) {}
+                } else {
+                    SnackbarData(message = message, actionLabel = "Add Key") {
+                        navigator.goTo(
+                            BringYourOwnApiKeyScreen(
+                                weatherApiService = apiService,
+                                isOriginatedFromError = true,
+                            ),
+                        )
+                    }
+                }
+            }
+
+            return when (code) {
+                OpenWeatherService.ERROR_HTTP_UNAUTHORIZED,
+                TomorrowIoService.ERROR_HTTP_FORBIDDEN,
+                -> {
+                    addKeySnackbar(
+                        "The weather API is likely exhausted or not active. Please add your own API key.",
+                    )
+                }
+
+                OpenWeatherService.ERROR_HTTP_TOO_MANY_REQUESTS -> {
+                    addKeySnackbar("This public API key's rate limit has been exceeded. Please add your own API key.")
+                }
+
+                OpenWeatherService.ERROR_HTTP_NOT_FOUND -> {
+                    SnackbarData(
+                        message =
+                            "The weather API is unable to find a forecast for the city you have selected. " +
+                                "Please try a different nearby city.",
+                    ) {}
+                }
+
+                else -> {
+                    SnackbarData(message = "Failed to save alert settings. Please try again later.") {}
+                }
+            }
         }
 
         @CircuitInject(AddNewWeatherAlertScreen::class, AppScope::class)

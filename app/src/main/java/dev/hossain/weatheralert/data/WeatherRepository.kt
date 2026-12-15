@@ -19,6 +19,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import io.tomorrow.api.TomorrowIoService
+import kotlinx.coroutines.CancellationException
 import org.openweathermap.api.OpenWeatherService
 import timber.log.Timber
 
@@ -298,24 +299,22 @@ class WeatherRepositoryImpl
             alertId: Long,
             cityId: Long,
         ): ApiResult<AppForecastData, Unit> =
-            runCatching {
-                openMeteoService.getWeatherForecast(
-                    latitude = latitude.toFloat(),
-                    longitude = longitude.toFloat(),
-                    clock = clockProvider.getClock(),
-                )
-            }.onSuccess {
-                cacheCityForecastData(alertId, cityId, weatherForecastService, it.appForecastData)
-            }.onFailure {
-                Timber.e(it, "Failed to fetch Open-Meteo forecast data")
-            }.fold(
-                onSuccess = { response: OpenMeteoForecastResponse ->
-                    ApiResult.success(response.appForecastData)
-                },
-                onFailure = { error ->
-                    ApiResult.unknownFailure(error)
-                },
-            )
+            try {
+                val response: OpenMeteoForecastResponse =
+                    openMeteoService.getWeatherForecast(
+                        latitude = latitude.toFloat(),
+                        longitude = longitude.toFloat(),
+                        clock = clockProvider.getClock(),
+                    )
+                cacheCityForecastData(alertId, cityId, weatherForecastService, response.appForecastData)
+                ApiResult.success(response.appForecastData)
+            } catch (error: CancellationException) {
+                // runCatching would swallow cancellation and report a failure instead.
+                throw error
+            } catch (error: Exception) {
+                Timber.e(error, "Failed to fetch Open-Meteo forecast data")
+                ApiResult.unknownFailure(error)
+            }
 
         private suspend fun WeatherRepositoryImpl.loadForecastUseWeatherApi(
             weatherForecastService: WeatherForecastService,

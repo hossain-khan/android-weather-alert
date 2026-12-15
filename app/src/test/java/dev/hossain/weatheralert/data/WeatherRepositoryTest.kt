@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Room.inMemoryDatabaseBuilder
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import com.openmeteo.api.OpenMeteoService
+import com.openmeteo.api.model.OpenMeteoForecastResponse
 import com.slack.eithernet.ApiResult
 import com.weatherapi.api.di.WeatherApiModule
 import dev.hossain.weatheralert.datamodel.AppForecastData
@@ -20,6 +22,7 @@ import dev.hossain.weatheralert.test.TestUtils
 import dev.hossain.weatheralert.util.ClockProvider
 import dev.zacsweers.metro.createGraphFactory
 import io.tomorrow.api.di.TomorrowIoModule
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -50,6 +53,7 @@ class WeatherRepositoryTest {
     private lateinit var cityDao: CityDao
 
     private lateinit var preferencesManager: PreferencesManager
+    private lateinit var graph: RepositoryTestGraph
 
     @Before
     fun setUp() =
@@ -63,28 +67,30 @@ class WeatherRepositoryTest {
             setUpDatabaseWithData()
 
             // Production Metro wiring (services, API keys, preferences) against a fake server.
-            val graph = createGraphFactory<RepositoryTestGraph.Factory>().create(context)
+            graph = createGraphFactory<RepositoryTestGraph.Factory>().create(context)
             preferencesManager = graph.preferencesManager
 
             // This test loads mock data responses using OpenWeatherMap service.
             preferencesManager.savePreferredWeatherService(WeatherForecastService.OPEN_WEATHER_MAP)
 
-            weatherRepository =
-                WeatherRepositoryImpl(
-                    apiKeyProvider = graph.apiKeyProvider,
-                    openWeatherService = graph.openWeatherService,
-                    tomorrowIoService = graph.tomorrowIoService,
-                    openMeteoService = graph.openMeteoService,
-                    weatherApiService = graph.weatherApiService,
-                    cityForecastDao = cityForecastDao,
-                    timeUtil = graph.timeUtil,
-                    activeWeatherService = graph.activeWeatherService,
-                    clockProvider =
-                        object : ClockProvider {
-                            override fun getClock(): Clock = Clock.fixed(Instant.parse("2025-01-05T00:00:00Z"), ZoneId.systemDefault())
-                        },
-                )
+            weatherRepository = buildRepository()
         }
+
+    private fun buildRepository(openMeteoService: OpenMeteoService = graph.openMeteoService): WeatherRepository =
+        WeatherRepositoryImpl(
+            apiKeyProvider = graph.apiKeyProvider,
+            openWeatherService = graph.openWeatherService,
+            tomorrowIoService = graph.tomorrowIoService,
+            openMeteoService = openMeteoService,
+            weatherApiService = graph.weatherApiService,
+            cityForecastDao = cityForecastDao,
+            timeUtil = graph.timeUtil,
+            activeWeatherService = graph.activeWeatherService,
+            clockProvider =
+                object : ClockProvider {
+                    override fun getClock(): Clock = Clock.fixed(Instant.parse("2025-01-05T00:00:00Z"), ZoneId.systemDefault())
+                },
+        )
 
     private fun setUpDatabaseWithData() {
         appDatabase =
@@ -406,6 +412,35 @@ class WeatherRepositoryTest {
             }
 
             assertThat(mockWebServer.requestCount).isEqualTo(2)
+        }
+
+    @Test
+    fun `open meteo cancellation is propagated instead of turned into a failure`() =
+        runTest {
+            preferencesManager.savePreferredWeatherService(WeatherForecastService.OPEN_METEO)
+            val cancellingOpenMeteoService =
+                object : OpenMeteoService {
+                    override suspend fun getWeatherForecast(
+                        latitude: Float,
+                        longitude: Float,
+                        clock: Clock,
+                    ): OpenMeteoForecastResponse = throw CancellationException("cancelled")
+                }
+            val repository = buildRepository(openMeteoService = cancellingOpenMeteoService)
+
+            val result =
+                runCatching {
+                    repository.getDailyForecast(
+                        alertId = 1,
+                        cityId = 1,
+                        latitude = 0.0,
+                        longitude = 0.0,
+                        skipCache = true,
+                    )
+                }
+
+            // Previously runCatching converted this into ApiResult.unknownFailure(...)
+            assertThat(result.exceptionOrNull()).isInstanceOf(CancellationException::class.java)
         }
 
     @Test
