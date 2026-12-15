@@ -12,6 +12,9 @@ import dev.hossain.weatheralert.db.Alert
 import dev.hossain.weatheralert.db.AlertDao
 import dev.hossain.weatheralert.db.AppDatabase
 import dev.hossain.weatheralert.db.City
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -141,6 +144,42 @@ class SaveAlertUseCaseTest {
             val outcome = useCase.save(city, WeatherAlertCategory.SNOW_FALL, threshold = 5f, notes = "")
 
             assertThat(outcome).isEqualTo(SaveAlertUseCase.Outcome.UnexpectedError)
+            assertThat(alertDao.getAll()).isEmpty()
+        }
+
+    @Test
+    fun `cancellation right after the insert rolls back the placeholder alert`() =
+        runBlocking {
+            val saveJob = Job()
+            val cancellingDao =
+                object : AlertDao by alertDao {
+                    override suspend fun insertAlert(alert: Alert): Long {
+                        val alertId = alertDao.insertAlert(alert)
+                        // Room committed the row; the caller is cancelled before the id is used.
+                        saveJob.cancel()
+                        return alertId
+                    }
+                }
+            val useCase = SaveAlertUseCase(cancellingDao, FakeWeatherRepository(result = successForecast()))
+
+            val worker =
+                launch(saveJob) {
+                    useCase.save(city, WeatherAlertCategory.SNOW_FALL, threshold = 5f, notes = "")
+                }
+            worker.join()
+
+            assertThat(worker.isCancelled).isTrue()
+            assertThat(alertDao.getAll()).isEmpty()
+        }
+
+    @Test
+    fun `cancellation during the forecast rolls back the placeholder alert`() =
+        runBlocking {
+            val useCase = SaveAlertUseCase(alertDao, FakeWeatherRepository(error = CancellationException("gone")))
+
+            val result = runCatching { useCase.save(city, WeatherAlertCategory.SNOW_FALL, threshold = 5f, notes = "") }
+
+            assertThat(result.exceptionOrNull()).isInstanceOf(CancellationException::class.java)
             assertThat(alertDao.getAll()).isEmpty()
         }
 

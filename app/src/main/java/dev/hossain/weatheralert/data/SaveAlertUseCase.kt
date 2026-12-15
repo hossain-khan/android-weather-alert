@@ -9,6 +9,8 @@ import dev.hossain.weatheralert.db.City
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 
@@ -47,16 +49,22 @@ class SaveAlertUseCase
             threshold: Float,
             notes: String,
         ): Outcome {
+            // Insert atomically with respect to cancellation. Room can commit the row and then
+            // never deliver its id if the caller is cancelled, which would leave a ghost alert we
+            // could not identify. Running the insert in a NonCancellable context guarantees the id
+            // is handed back so the rollback below can always find the row.
             val addedAlertId =
                 try {
-                    alertDao.insertAlert(
-                        Alert(
-                            cityId = city.id,
-                            alertCategory = alertCategory,
-                            threshold = threshold,
-                            notes = notes,
-                        ),
-                    )
+                    withContext(NonCancellable) {
+                        alertDao.insertAlert(
+                            Alert(
+                                cityId = city.id,
+                                alertCategory = alertCategory,
+                                threshold = threshold,
+                                notes = notes,
+                            ),
+                        )
+                    }
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
@@ -66,8 +74,11 @@ class SaveAlertUseCase
 
             Timber.d("Added new alert for ${city.cityName} city with ID: $addedAlertId")
 
-            val forecast: ApiResult<AppForecastData, Unit> =
-                try {
+            return try {
+                // The screen can go away right after the insert; check before spending a request.
+                currentCoroutineContext().ensureActive()
+
+                val forecast =
                     weatherRepository.getDailyForecast(
                         alertId = addedAlertId,
                         cityId = city.id,
@@ -75,26 +86,26 @@ class SaveAlertUseCase
                         longitude = city.lng,
                         skipCache = true,
                     )
-                } catch (error: CancellationException) {
-                    // The screen can go away mid-save; still remove the placeholder row.
-                    deletePlaceholderAlert(addedAlertId)
-                    throw error
-                } catch (error: Exception) {
-                    Timber.e(error, "Unexpected error while loading the first forecast for alert $addedAlertId")
-                    deletePlaceholderAlert(addedAlertId)
-                    return Outcome.UnexpectedError
-                }
 
-            return when (forecast) {
-                is ApiResult.Success -> {
-                    Outcome.Success
-                }
+                when (forecast) {
+                    is ApiResult.Success -> {
+                        Outcome.Success
+                    }
 
-                is ApiResult.Failure -> {
-                    Timber.w("Failed to load the first forecast for alert $addedAlertId: $forecast")
-                    deletePlaceholderAlert(addedAlertId)
-                    Outcome.ForecastFailure(forecast)
+                    is ApiResult.Failure -> {
+                        Timber.w("Failed to load the first forecast for alert $addedAlertId: $forecast")
+                        deletePlaceholderAlert(addedAlertId)
+                        Outcome.ForecastFailure(forecast)
+                    }
                 }
+            } catch (error: CancellationException) {
+                // Cancelled after the insert (or during the fetch): still remove the row.
+                deletePlaceholderAlert(addedAlertId)
+                throw error
+            } catch (error: Exception) {
+                Timber.e(error, "Unexpected error while loading the first forecast for alert $addedAlertId")
+                deletePlaceholderAlert(addedAlertId)
+                Outcome.UnexpectedError
             }
         }
 
