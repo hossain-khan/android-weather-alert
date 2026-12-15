@@ -69,7 +69,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -712,7 +714,7 @@ fun AlertListItem(
                 if (data.alertNote.isNotEmpty()) {
                     append("Note: ${data.alertNote}. ")
                 }
-                append("Double tap to view details, swipe left to delete.")
+                append("Double tap to view details.")
             }
         }
 
@@ -731,6 +733,15 @@ fun AlertListItem(
                     eventSink(CurrentWeatherAlertScreen.Event.OnItemClicked(data.alertId))
                 }.semantics(mergeDescendants = true) {
                     contentDescription = alertDescription
+                    // Swipe-to-dismiss is not reliably performable with TalkBack, so expose the
+                    // same destructive action through the accessibility actions menu.
+                    customActions =
+                        listOf(
+                            CustomAccessibilityAction(label = "Delete alert") {
+                                eventSink(CurrentWeatherAlertScreen.Event.AlertRemoved(data))
+                                true
+                            },
+                        )
                 },
         elevation = CardDefaults.cardElevation(cardElevation),
         shape = RoundedCornerShape(12.dp),
