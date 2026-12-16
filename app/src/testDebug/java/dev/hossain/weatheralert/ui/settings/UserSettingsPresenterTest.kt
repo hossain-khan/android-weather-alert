@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.google.common.truth.Truth.assertThat
 import dev.hossain.weatheralert.data.ApiKeyProviderImpl
@@ -13,6 +14,8 @@ import dev.hossain.weatheralert.test.RecordingAnalytics
 import dev.hossain.weatheralert.test.RecordingNavigator
 import dev.hossain.weatheralert.ui.addapikey.BringYourOwnApiKeyScreen
 import dev.hossain.weatheralert.ui.theme.WeatherAlertAppTheme
+import dev.hossain.weatheralert.work.WEATHER_CHECKER_WORKER_ID
+import dev.hossain.weatheralert.work.scheduleWeatherAlertsWork
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,6 +29,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 class UserSettingsPresenterTest {
@@ -79,7 +83,10 @@ class UserSettingsPresenterTest {
     }
 
     @Test
-    fun `selecting an update frequency persists it and reschedules work`() {
+    fun `selecting an update frequency persists it and updates the scheduled work`() {
+        // Seed an existing schedule at the default interval so the UPDATE policy has something
+        // to replace, like an upgrading user would have.
+        scheduleWeatherAlertsWork(context, updateIntervalHours = 12L)
         present()
 
         composeRule.runOnIdle {
@@ -90,6 +97,14 @@ class UserSettingsPresenterTest {
         }
 
         assertThat(runBlocking { preferencesManager.preferredUpdateInterval.first() }).isEqualTo(6L)
+        val scheduledWork =
+            WorkManager
+                .getInstance(context)
+                .getWorkInfosForUniqueWork(WEATHER_CHECKER_WORKER_ID)
+                .get()
+        assertThat(scheduledWork).hasSize(1)
+        val repeatIntervalMillis = scheduledWork.single().periodicityInfo?.repeatIntervalMillis
+        assertThat(repeatIntervalMillis).isEqualTo(TimeUnit.HOURS.toMillis(6))
     }
 
     @Test

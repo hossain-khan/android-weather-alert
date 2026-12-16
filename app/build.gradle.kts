@@ -172,10 +172,8 @@ kover {
                     "*BottomSheetKt*",
                     "*PreviewKt*",
                     "*ComposableSingletons*",
-                    // Compose-only files whose class names do not follow the *ScreenKt pattern
+                    // Compose-only screen file whose class name does not follow the *ScreenKt pattern
                     "*.ui.details.WeatherAlertDetailsKt*",
-                    "*.ui.alertslist.MainMenuItemsKt*",
-                    "*.ui.devtools.DevToolsUiUtilsKt*",
                     // Android UI entry points
                     "*Activity*",
                     "*Application*",

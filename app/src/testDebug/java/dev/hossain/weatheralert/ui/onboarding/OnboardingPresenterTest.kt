@@ -72,6 +72,10 @@ class OnboardingPresenterTest {
         assertThat(runBlocking { preferencesManager.isOnboardingCompleted.first() }).isTrue()
         assertThat(navigator.resetRootCalls).containsExactly(CurrentWeatherAlertScreen("root"))
         assertThat(navigator.goToCalls).containsExactly(destination)
+        // The deferred destination must survive the resetRoot, i.e. it is opened afterwards.
+        assertThat(navigator.peekBackStack())
+            .containsExactly(destination, CurrentWeatherAlertScreen("root"))
+            .inOrder()
     }
 
     @Test
