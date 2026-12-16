@@ -39,12 +39,13 @@ interface AlertDao {
      * Updates the snooze timestamp for an alert.
      * @param alertId The ID of the alert to snooze.
      * @param snoozedUntil The timestamp (in milliseconds) until which the alert should be snoozed.
+     * @return Number of rows updated; 0 means the alert no longer exists.
      */
     @Query("UPDATE alerts SET snoozed_until = :snoozedUntil WHERE id = :alertId")
     suspend fun updateSnoozeUntil(
         alertId: Long,
         snoozedUntil: Long?,
-    )
+    ): Int
 
     /**
      * Clears the snooze for an alert (un-snoozes it).

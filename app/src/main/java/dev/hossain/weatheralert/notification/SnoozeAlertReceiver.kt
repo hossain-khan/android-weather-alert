@@ -5,9 +5,15 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import dev.hossain.weatheralert.WeatherAlertApp
+import dev.hossain.weatheralert.db.AlertDao
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import timber.log.Timber
 import java.util.Calendar
 
@@ -42,28 +48,98 @@ class SnoozeAlertReceiver : BroadcastReceiver() {
         val snoozedUntil = calculateSnoozeUntil(snoozeDuration)
         Timber.d("Snoozing alert $alertId until $snoozedUntil (${java.util.Date(snoozedUntil)})")
 
-        // Get the AlertDao from the AppGraph
-        val app = context.applicationContext as WeatherAlertApp
+        // Get the AlertDao from the AppGraph. A null cast used to crash the process in any context
+        // whose application is not WeatherAlertApp.
+        val app = context.applicationContext as? WeatherAlertApp
+        if (app == null) {
+            Timber.e("SnoozeAlertReceiver: unexpected application context ${context.applicationContext}")
+            return
+        }
         val alertDao = app.appGraph.alertDao
 
         // Use goAsync() to ensure the system keeps the process alive during async work
         val pendingResult = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                // Update the alert's snooze time in the database
-                alertDao.updateSnoozeUntil(alertId, snoozedUntil)
-                Timber.d("Alert $alertId snoozed until ${java.util.Date(snoozedUntil)}")
+        launchSnooze(
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+            alertDao = alertDao,
+            alertId = alertId,
+            snoozedUntil = snoozedUntil,
+            cancelNotification = { cancelNotification(context, notificationTag, notificationId) },
+            onFinished = { pendingResult.finish() },
+        )
+    }
 
-                // Dismiss the notification after snooze update succeeds
-                val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                if (notificationTag != null && notificationId != -1) {
-                    notificationManager.cancel(notificationTag, notificationId)
-                } else if (notificationId != -1) {
-                    notificationManager.cancel(notificationId)
+    /**
+     * Runs the snooze off the main thread and always releases the broadcast via [onFinished].
+     *
+     * Split out of [onReceive] so the `goAsync`/finish path can be tested without a real
+     * broadcast dispatch.
+     */
+    internal fun launchSnooze(
+        scope: CoroutineScope,
+        alertDao: AlertDao,
+        alertId: Long,
+        snoozedUntil: Long,
+        cancelNotification: () -> Unit,
+        onFinished: () -> Unit,
+        timeoutMillis: Long = SNOOZE_TIMEOUT_MILLIS,
+    ): Job =
+        scope.launch {
+            try {
+                runSnoozeSafely(timeoutMillis = timeoutMillis) {
+                    val snoozed =
+                        applySnooze(
+                            alertDao = alertDao,
+                            alertId = alertId,
+                            snoozedUntil = snoozedUntil,
+                            cancelNotification = cancelNotification,
+                        )
+                    if (!snoozed) {
+                        Timber.w("SnoozeAlertReceiver: alert $alertId no longer exists; snooze skipped.")
+                    }
                 }
             } finally {
-                pendingResult.finish()
+                // Always release the broadcast, even if the work above failed.
+                onFinished()
             }
+        }
+
+    /**
+     * Applies the snooze and dismisses the notification.
+     *
+     * The update is a single atomic statement: if the alert was deleted between dispatch and this
+     * call, SQLite updates zero rows and nothing is dismissed or reported as snoozed.
+     *
+     * @return false when no row was updated.
+     */
+    internal suspend fun applySnooze(
+        alertDao: AlertDao,
+        alertId: Long,
+        snoozedUntil: Long,
+        cancelNotification: () -> Unit,
+    ): Boolean {
+        val updatedRows = alertDao.updateSnoozeUntil(alertId, snoozedUntil)
+        if (updatedRows == 0) {
+            Timber.w("SnoozeAlertReceiver: alert $alertId no longer exists; nothing to snooze.")
+            return false
+        }
+
+        Timber.d("Alert $alertId snoozed until ${java.util.Date(snoozedUntil)}")
+        cancelNotification()
+        return true
+    }
+
+    private fun cancelNotification(
+        context: Context,
+        notificationTag: String?,
+        notificationId: Int,
+    ) {
+        if (notificationId == -1) return
+        val notificationManager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (notificationTag != null) {
+            notificationManager.cancel(notificationTag, notificationId)
+        } else {
+            notificationManager.cancel(notificationId)
         }
     }
 
@@ -125,3 +201,31 @@ class SnoozeAlertReceiver : BroadcastReceiver() {
         private const val DAY_IN_MILLIS = 24 * HOUR_IN_MILLIS
     }
 }
+
+/**
+ * Runs [block] within the broadcast time budget, logging failures instead of letting them reach the
+ * default uncaught-exception handler (which would crash the process).
+ *
+ * [CancellationException] is rethrown so structured concurrency still works; only timeouts and real
+ * failures are swallowed.
+ */
+internal suspend fun runSnoozeSafely(
+    timeoutMillis: Long = SNOOZE_TIMEOUT_MILLIS,
+    block: suspend () -> Unit,
+) {
+    try {
+        withTimeout(timeoutMillis) { block() }
+    } catch (error: TimeoutCancellationException) {
+        Timber.e(error, "SnoozeAlertReceiver: timed out after $timeoutMillis ms.")
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        Timber.e(error, "SnoozeAlertReceiver: failed to apply snooze.")
+    }
+}
+
+/**
+ * Maximum time spent on the broadcast before giving up; [BroadcastReceiver.goAsync] allows about
+ * 10 seconds, so stay comfortably below it.
+ */
+internal const val SNOOZE_TIMEOUT_MILLIS = 8_000L
