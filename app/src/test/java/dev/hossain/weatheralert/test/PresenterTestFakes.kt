@@ -63,6 +63,7 @@ internal class RecordingAnalytics : Analytics {
     var workerSuccesses = 0
     var cityDetails = mutableListOf<Pair<Long, String>>()
     val serviceUrls = mutableListOf<WeatherForecastService>()
+    var sendFeedbackCount = 0
 
     override suspend fun logScreenView(circuitScreen: KClass<out Screen>) {
         screenViews += circuitScreen
@@ -99,7 +100,9 @@ internal class RecordingAnalytics : Analytics {
         initiatedFromApiError: Boolean,
     ) = Unit
 
-    override fun logSendFeedback() = Unit
+    override fun logSendFeedback() {
+        sendFeedbackCount++
+    }
 
     override fun logViewTutorial(isComplete: Boolean) {
         tutorials += isComplete

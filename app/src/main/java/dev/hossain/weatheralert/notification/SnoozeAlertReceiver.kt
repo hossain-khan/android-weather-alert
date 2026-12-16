@@ -129,7 +129,7 @@ class SnoozeAlertReceiver : BroadcastReceiver() {
         return true
     }
 
-    private fun cancelNotification(
+    internal fun cancelNotification(
         context: Context,
         notificationTag: String?,
         notificationId: Int,
@@ -143,7 +143,7 @@ class SnoozeAlertReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun calculateSnoozeUntil(snoozeDuration: String): Long {
+    internal fun calculateSnoozeUntil(snoozeDuration: String): Long {
         val now = System.currentTimeMillis()
         return when (snoozeDuration) {
             SNOOZE_1_HOUR -> {

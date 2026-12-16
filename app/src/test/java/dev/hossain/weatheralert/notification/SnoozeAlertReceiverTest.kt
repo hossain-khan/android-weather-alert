@@ -1,8 +1,10 @@
 package dev.hossain.weatheralert.notification
 
 import android.app.Application
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import androidx.core.app.NotificationCompat
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
@@ -22,7 +24,9 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.Calendar
 
 /**
  * The snooze broadcast must never crash the process: DB failures and timeouts are logged, the
@@ -114,6 +118,70 @@ class SnoozeAlertReceiverTest {
 
             assertThat(job.isCancelled).isTrue()
         }
+
+    @Test
+    fun `calculateSnoozeUntil handles every supported duration and falls back to one hour`() {
+        val before = System.currentTimeMillis()
+
+        fun assertBetween(
+            expectedOffset: Long,
+            actual: Long,
+        ) {
+            assertThat(actual).isAtLeast(before + expectedOffset)
+            assertThat(actual).isAtMost(System.currentTimeMillis() + expectedOffset)
+        }
+        assertBetween(HOUR, receiver.calculateSnoozeUntil(SnoozeAlertReceiver.SNOOZE_1_HOUR))
+        assertBetween(3 * HOUR, receiver.calculateSnoozeUntil(SnoozeAlertReceiver.SNOOZE_3_HOURS))
+        assertBetween(DAY, receiver.calculateSnoozeUntil(SnoozeAlertReceiver.SNOOZE_1_DAY))
+        assertBetween(7 * DAY, receiver.calculateSnoozeUntil(SnoozeAlertReceiver.SNOOZE_1_WEEK))
+        assertBetween(HOUR, receiver.calculateSnoozeUntil("unknown"))
+
+        val tomorrow = Calendar.getInstance().apply { timeInMillis = receiver.calculateSnoozeUntil(SnoozeAlertReceiver.SNOOZE_TOMORROW) }
+        assertThat(tomorrow.get(Calendar.HOUR_OF_DAY)).isEqualTo(8)
+        assertThat(tomorrow.get(Calendar.MINUTE)).isEqualTo(0)
+        assertThat(tomorrow.get(Calendar.SECOND)).isEqualTo(0)
+        assertThat(tomorrow.get(Calendar.DAY_OF_YEAR))
+            .isEqualTo(Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1) }.get(Calendar.DAY_OF_YEAR))
+    }
+
+    @Test
+    @Config(application = Application::class)
+    fun `cancelNotification clears tagged and untagged notifications and ignores missing id`() {
+        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        createAppNotificationChannel(context)
+        val notification =
+            NotificationCompat
+                .Builder(context, NOTIFICATION_CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle("Test")
+                .build()
+        notificationManager.notify("tag", 7, notification)
+        notificationManager.notify(8, notification)
+        val shadowManager = shadowOf(notificationManager)
+        assertThat(shadowManager.allNotifications).hasSize(2)
+
+        receiver.cancelNotification(context, "tag", 7)
+        assertThat(shadowManager.allNotifications).hasSize(1)
+        receiver.cancelNotification(context, null, 8)
+        assertThat(shadowManager.allNotifications).isEmpty()
+        receiver.cancelNotification(context, null, -1)
+    }
+
+    @Test
+    @Config(application = Application::class)
+    fun `onReceive ignores intents without an alert id or snooze duration`() {
+        val missingAlertId =
+            Intent(SnoozeAlertReceiver.ACTION_SNOOZE_ALERT).apply {
+                putExtra(SnoozeAlertReceiver.EXTRA_SNOOZE_DURATION, SnoozeAlertReceiver.SNOOZE_1_HOUR)
+            }
+        val missingDuration =
+            Intent(SnoozeAlertReceiver.ACTION_SNOOZE_ALERT).apply {
+                putExtra(SnoozeAlertReceiver.EXTRA_ALERT_ID, 1L)
+            }
+
+        receiver.onReceive(context, missingAlertId)
+        receiver.onReceive(context, missingDuration)
+    }
 
     @Test
     @Config(application = Application::class)
@@ -225,4 +293,9 @@ class SnoozeAlertReceiverTest {
                 ),
             )
         }
+
+    private companion object {
+        const val HOUR = 60 * 60 * 1000L
+        const val DAY = 24 * HOUR
+    }
 }
