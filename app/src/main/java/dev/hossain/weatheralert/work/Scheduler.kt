@@ -37,7 +37,7 @@ internal val supportedWeatherUpdateInterval: List<Long> =
 /**
  * The unique work name that uniquely identifies PeriodicWorkRequest to refresh weather data.
  */
-private const val WEATHER_CHECKER_WORKER_ID = "WeatherAlertWork"
+internal const val WEATHER_CHECKER_WORKER_ID = "WeatherAlertWork"
 
 /**
  * Worker ID for debug purpose.
