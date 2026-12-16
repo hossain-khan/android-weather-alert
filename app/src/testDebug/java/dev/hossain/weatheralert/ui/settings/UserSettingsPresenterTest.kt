@@ -84,10 +84,12 @@ class UserSettingsPresenterTest {
 
     @Test
     fun `selecting an update frequency persists it and updates the scheduled work`() {
-        // Seed an existing schedule at the default interval so the UPDATE policy has something
-        // to replace, like an upgrading user would have.
+        // Seed an existing schedule and preference at the default interval so the UPDATE policy
+        // has something to replace, like an upgrading user would have.
+        runBlocking { preferencesManager.savePreferredUpdateInterval(12L) }
         scheduleWeatherAlertsWork(context, updateIntervalHours = 12L)
         present()
+        awaitState { it.selectedUpdateFrequency == 12L }
 
         composeRule.runOnIdle {
             state.eventSink(UserSettingsScreen.Event.UpdateFrequencySelected(6L))
@@ -95,6 +97,7 @@ class UserSettingsPresenterTest {
         composeRule.waitUntil(timeoutMillis = 5_000) {
             runBlocking { preferencesManager.preferredUpdateInterval.first() } == 6L
         }
+        awaitState { it.selectedUpdateFrequency == 6L }
 
         assertThat(runBlocking { preferencesManager.preferredUpdateInterval.first() }).isEqualTo(6L)
         val scheduledWork =

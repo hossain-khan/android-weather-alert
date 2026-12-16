@@ -2,14 +2,27 @@ package dev.hossain.weatheralert
 
 import android.content.Context
 import android.content.Intent
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.preferencesOf
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import dev.hossain.weatheralert.data.PreferencesManager
+import dev.hossain.weatheralert.data.UserPreferences
 import dev.hossain.weatheralert.deeplinking.BUNDLE_KEY_DEEP_LINK_DESTINATION_SCREEN
 import dev.hossain.weatheralert.deeplinking.buildDeepLinkedScreens
 import dev.hossain.weatheralert.deeplinking.deepLinkDestination
+import dev.hossain.weatheralert.deeplinking.resolveStartScreens
 import dev.hossain.weatheralert.ui.alertslist.CurrentWeatherAlertScreen
 import dev.hossain.weatheralert.ui.details.WeatherAlertDetailsScreen
 import dev.hossain.weatheralert.ui.onboarding.OnboardingScreen
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -80,6 +93,36 @@ class MainActivityDeepLinkTest {
 
         assertThat(deepLinkDestination(intent)).isEqualTo(WeatherAlertDetailsScreen(alertId))
     }
+
+    @Test
+    fun `start screens resolve asynchronously once the onboarding flow emits`() =
+        runTest {
+            val gate = CompletableDeferred<Unit>()
+            val dataStore =
+                object : DataStore<Preferences> {
+                    override val data: Flow<Preferences> =
+                        flow {
+                            gate.await()
+                            emit(preferencesOf(UserPreferences.onboardingCompletedKey to true))
+                        }
+
+                    override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences = emptyPreferences()
+                }
+            val preferencesManager = PreferencesManager(dataStore)
+
+            val screens = async { resolveStartScreens(intent = deepLinkIntent(alertId), preferencesManager = preferencesManager) }
+            runCurrent()
+
+            // The resolver suspends on DataStore instead of blocking its caller.
+            assertThat(screens.isCompleted).isFalse()
+
+            gate.complete(Unit)
+            assertThat(screens.await())
+                .containsExactly(
+                    CurrentWeatherAlertScreen("root"),
+                    WeatherAlertDetailsScreen(alertId),
+                ).inOrder()
+        }
 
     private fun deepLinkIntent(alertId: Long): Intent =
         Intent(context, MainActivity::class.java).apply {

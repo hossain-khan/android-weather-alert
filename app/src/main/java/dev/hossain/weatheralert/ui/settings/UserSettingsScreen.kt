@@ -68,6 +68,7 @@ import dev.hossain.weatheralert.ui.serviceConfig
 import dev.hossain.weatheralert.ui.theme.WeatherAlertAppTheme
 import dev.hossain.weatheralert.ui.theme.dimensions
 import dev.hossain.weatheralert.util.Analytics
+import dev.hossain.weatheralert.work.DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS
 import dev.hossain.weatheralert.work.scheduleWeatherAlertsWork
 import dev.hossain.weatheralert.work.supportedWeatherUpdateInterval
 import dev.zacsweers.metro.AppScope
@@ -119,8 +120,9 @@ class UserSettingsPresenter
         override fun present(): UserSettingsScreen.State {
             val scope = rememberCoroutineScope()
             val context = LocalContext.current
-            var selectedService by remember { mutableStateOf(WeatherForecastService.OPEN_WEATHER_MAP) }
+            var selectedService by remember { mutableStateOf(WeatherForecastService.WEATHER_API) }
             var isUserProvidedApiKeyInUse by remember { mutableStateOf(false) }
+            var selectedUpdateFrequency by remember { mutableStateOf(DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS) }
 
             LaunchedEffect(Unit) {
                 preferencesManager.preferredWeatherForecastService.collect { service ->
@@ -130,13 +132,19 @@ class UserSettingsPresenter
                 }
             }
 
+            LaunchedEffect(Unit) {
+                preferencesManager.preferredUpdateInterval.collect { interval ->
+                    selectedUpdateFrequency = interval
+                }
+            }
+
             LaunchedImpressionEffect {
                 analytics.logScreenView(UserSettingsScreen::class)
             }
 
             return UserSettingsScreen.State(
                 selectedService = selectedService,
-                selectedUpdateFrequency = preferencesManager.preferredUpdateIntervalSync,
+                selectedUpdateFrequency = selectedUpdateFrequency,
                 isUserProvidedApiKeyInUse = isUserProvidedApiKeyInUse,
             ) { event ->
                 when (event) {

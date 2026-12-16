@@ -64,7 +64,9 @@ jobs:
       # - build/reports/kover/report.xml
       - name: Build and run tests
         if: steps.filter.outputs.src == 'true'
-        run: ./gradlew koverHtmlReport koverXmlReport koverVerify
+        # --no-build-cache: the root koverCachedVerify task key did not change across source
+        # edits and could replay a stale verification result.
+        run: ./gradlew koverHtmlReport koverXmlReport koverVerify --no-build-cache
 
       # https://github.com/actions/upload-artifact
       - name: Upload Kover report

@@ -67,8 +67,6 @@ class PreferencesManagerErrorHandlingTest {
 
             assertThat(preferencesManager.preferredWeatherForecastService.first())
                 .isEqualTo(WeatherForecastService.WEATHER_API)
-            assertThat(preferencesManager.preferredWeatherForecastServiceSync)
-                .isEqualTo(WeatherForecastService.WEATHER_API)
         }
 
     @Test
@@ -80,8 +78,6 @@ class PreferencesManagerErrorHandlingTest {
 
             assertThat(preferencesManager.preferredUpdateInterval.first())
                 .isEqualTo(DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS)
-            assertThat(preferencesManager.preferredUpdateIntervalSync)
-                .isEqualTo(DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS)
         }
 
     @Test
@@ -92,8 +88,6 @@ class PreferencesManagerErrorHandlingTest {
             val rawStoredInterval = dataStore.data.first()[UserPreferences.preferredUpdateIntervalKey]
             assertThat(rawStoredInterval).isEqualTo(DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS)
             assertThat(preferencesManager.preferredUpdateInterval.first())
-                .isEqualTo(DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS)
-            assertThat(preferencesManager.preferredUpdateIntervalSync)
                 .isEqualTo(DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS)
         }
 
@@ -126,7 +120,7 @@ class PreferencesManagerErrorHandlingTest {
         }
 
     @Test
-    fun transientIOException_keepsBlockingReadersOnStoredValue() =
+    fun transientIOException_keepsReadersOnStoredValue() =
         runTest {
             val flakyDataStore =
                 FlakyDataStore(failures = 1) {
@@ -136,7 +130,7 @@ class PreferencesManagerErrorHandlingTest {
             val manager = PreferencesManager(flakyDataStore, maxRetries = 3, baseRetryDelayMillis = 0L)
 
             // Previously the fallback emission won `first()` and the reader reported the default 12h.
-            assertThat(manager.preferredUpdateIntervalSync).isEqualTo(6L)
+            assertThat(manager.preferredUpdateInterval.first()).isEqualTo(6L)
             assertThat(flakyDataStore.readAttempts).isEqualTo(2)
         }
 
@@ -176,21 +170,15 @@ class PreferencesManagerErrorHandlingTest {
 
             assertThat(manager.preferredWeatherForecastService.first())
                 .isEqualTo(WeatherForecastService.WEATHER_API)
-            assertThat(manager.preferredWeatherForecastServiceSync)
-                .isEqualTo(WeatherForecastService.WEATHER_API)
 
             assertThat(manager.preferredUpdateInterval.first())
                 .isEqualTo(DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS)
-            assertThat(manager.preferredUpdateIntervalSync)
-                .isEqualTo(DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS)
 
             assertThat(manager.isOnboardingCompleted.first()).isFalse()
-            assertThat(manager.isOnboardingCompletedSync).isFalse()
 
             assertThat(manager.lastWeatherCheckTime.first()).isEqualTo(0L)
 
             assertThat(manager.userApiKey(WeatherForecastService.OPEN_WEATHER_MAP).first()).isNull()
-            assertThat(manager.savedApiKey(WeatherForecastService.OPEN_WEATHER_MAP)).isNull()
         }
 
     @Test

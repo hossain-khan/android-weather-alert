@@ -5,6 +5,7 @@ import dev.hossain.weatheralert.datamodel.WeatherForecastService
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
+import kotlinx.coroutines.flow.firstOrNull
 import timber.log.Timber
 
 /**
@@ -13,9 +14,9 @@ import timber.log.Timber
  */
 interface ApiKeyProvider {
     /**
-     * Provides the API key for the given weather service from user-preference or build config.
+     * Provides the API key for the given weather service from user-preferences or build config.
      */
-    fun apiKey(weatherForecastService: WeatherForecastService): String
+    suspend fun apiKey(weatherForecastService: WeatherForecastService): String
 
     /**
      * Checks if the provided API key is valid for the given weather service.
@@ -32,7 +33,7 @@ interface ApiKeyProvider {
     /**
      * Checks if the API key for selected service is provided by user or not.
      */
-    fun hasUserProvidedApiKey(weatherApiService: WeatherForecastService): Boolean
+    suspend fun hasUserProvidedApiKey(weatherApiService: WeatherForecastService): Boolean
 }
 
 /**
@@ -45,16 +46,16 @@ class ApiKeyProviderImpl
     constructor(
         private val preferencesManager: PreferencesManager,
     ) : ApiKeyProvider {
-        override fun apiKey(weatherForecastService: WeatherForecastService): String =
+        override suspend fun apiKey(weatherForecastService: WeatherForecastService): String =
             when (weatherForecastService) {
                 WeatherForecastService.OPEN_WEATHER_MAP -> {
                     // Check if user has provided their own API key.
-                    preferencesManager.savedApiKey(weatherForecastService) ?: BuildConfig.OPEN_WEATHER_API_KEY
+                    preferencesManager.userApiKey(weatherForecastService).firstOrNull() ?: BuildConfig.OPEN_WEATHER_API_KEY
                 }
 
                 WeatherForecastService.TOMORROW_IO -> {
                     // Check if user has provided their own API key.
-                    preferencesManager.savedApiKey(weatherForecastService) ?: BuildConfig.TOMORROW_IO_API_KEY
+                    preferencesManager.userApiKey(weatherForecastService).firstOrNull() ?: BuildConfig.TOMORROW_IO_API_KEY
                 }
 
                 WeatherForecastService.OPEN_METEO -> {
@@ -64,7 +65,7 @@ class ApiKeyProviderImpl
 
                 WeatherForecastService.WEATHER_API -> {
                     // Bundled key by default; users can add their own when it is rate limited.
-                    preferencesManager.savedApiKey(weatherForecastService) ?: BuildConfig.WEATHERAPI_API_KEY
+                    preferencesManager.userApiKey(weatherForecastService).firstOrNull() ?: BuildConfig.WEATHERAPI_API_KEY
                 }
             }
 
@@ -92,7 +93,8 @@ class ApiKeyProviderImpl
                 }
             }
 
-        override fun hasUserProvidedApiKey(weatherApiService: WeatherForecastService): Boolean {
+        override suspend fun hasUserProvidedApiKey(weatherApiService: WeatherForecastService): Boolean {
+            if (weatherApiService == WeatherForecastService.OPEN_METEO) return false
             val apiKey = apiKey(weatherApiService)
             return when (weatherApiService) {
                 WeatherForecastService.OPEN_WEATHER_MAP -> apiKey.isNotEmpty() && apiKey != BuildConfig.OPEN_WEATHER_API_KEY

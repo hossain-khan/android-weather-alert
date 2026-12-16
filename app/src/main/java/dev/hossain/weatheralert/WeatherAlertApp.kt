@@ -5,8 +5,11 @@ import androidx.work.Configuration
 import dev.hossain.weatheralert.di.AppGraph
 import dev.hossain.weatheralert.notification.createAppNotificationChannel
 import dev.hossain.weatheralert.util.CrashlyticsTree
-import dev.hossain.weatheralert.work.scheduleWeatherAlertsWork
+import dev.hossain.weatheralert.work.scheduleWeatherAlertsWorkFromPreferences
 import dev.zacsweers.metro.createGraphFactory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import timber.log.Timber
 
 /**
@@ -19,6 +22,9 @@ class WeatherAlertApp :
     val appGraph: AppGraph by lazy {
         createGraphFactory<AppGraph.Factory>().create(this)
     }
+
+    /** Application-scoped coroutine scope for one-off background setup work. */
+    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     // https://developer.android.com/develop/background-work/background-tasks/persistent/configuration/custom-configuration
     override val workManagerConfiguration: Configuration
@@ -37,7 +43,11 @@ class WeatherAlertApp :
         installLoggingTree()
 
         createAppNotificationChannel(context = this)
-        scheduleWeatherAlertsWork(context = this, appGraph.preferencesManager.preferredUpdateIntervalSync)
+        // Read the interval off the main thread instead of blocking DataStore in onCreate().
+        applicationScope.scheduleWeatherAlertsWorkFromPreferences(
+            context = this,
+            preferencesManager = appGraph.preferencesManager,
+        )
 
         // Debug functions - uncomment to test manually:
         // dev.hossain.weatheralert.notification.debugNotification(context = this)
