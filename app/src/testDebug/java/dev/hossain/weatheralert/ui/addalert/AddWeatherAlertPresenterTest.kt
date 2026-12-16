@@ -94,9 +94,7 @@ class AddWeatherAlertPresenterTest {
         present(ScriptedRepository(ApiResult.success(AppForecastData(hourlyPrecipitation = emptyList()))))
         awaitState { it.selectedApiService == WeatherForecastService.WEATHER_API }
 
-        composeRule.runOnIdle {
-            state.eventSink(AddNewWeatherAlertScreen.Event.SaveSettingsClicked(WeatherAlertCategory.SNOW_FALL, 5f, 10f))
-        }
+        send(AddNewWeatherAlertScreen.Event.SaveSettingsClicked(WeatherAlertCategory.SNOW_FALL, 5f, 10f))
         awaitState { it.snackbarData != null }
 
         assertThat(state.snackbarData?.message).isEqualTo("Please pick a city from the suggestions first.")
@@ -111,20 +109,18 @@ class AddWeatherAlertPresenterTest {
         present(repository)
         awaitState { it.selectedApiService == WeatherForecastService.WEATHER_API }
 
-        composeRule.runOnIdle {
-            state.eventSink(AddNewWeatherAlertScreen.Event.SnowThresholdChanged(7.5f))
-            state.eventSink(AddNewWeatherAlertScreen.Event.RainThresholdChanged(12.5f))
-            state.eventSink(AddNewWeatherAlertScreen.Event.OnReminderNotesUpdated("Bring boots"))
-            state.eventSink(AddNewWeatherAlertScreen.Event.OnCitySelected(city))
-        }
-        composeRule.waitUntil(timeoutMillis = 5_000) { state.isAllInputValid }
+        send(
+            AddNewWeatherAlertScreen.Event.SnowThresholdChanged(7.5f),
+            AddNewWeatherAlertScreen.Event.RainThresholdChanged(12.5f),
+            AddNewWeatherAlertScreen.Event.OnReminderNotesUpdated("Bring boots"),
+            AddNewWeatherAlertScreen.Event.OnCitySelected(city),
+        )
+        awaitState { it.isAllInputValid }
         assertThat(state.snowThreshold).isEqualTo(7.5f)
         assertThat(state.rainThreshold).isEqualTo(12.5f)
         assertThat(state.reminderNotes).isEqualTo("Bring boots")
 
-        composeRule.runOnIdle {
-            state.eventSink(AddNewWeatherAlertScreen.Event.SaveSettingsClicked(WeatherAlertCategory.SNOW_FALL, 7.5f, 12.5f))
-        }
+        send(AddNewWeatherAlertScreen.Event.SaveSettingsClicked(WeatherAlertCategory.SNOW_FALL, 7.5f, 12.5f))
         composeRule.waitUntil(timeoutMillis = 5_000) { navigator.popCalls.isNotEmpty() }
 
         val alerts = runBlocking { database.alertDao().getAll() }
@@ -216,9 +212,7 @@ class AddWeatherAlertPresenterTest {
     fun `city search updates suggestions`() {
         present(ScriptedRepository(ApiResult.success(AppForecastData(hourlyPrecipitation = emptyList()))))
 
-        composeRule.runOnIdle {
-            state.eventSink(AddNewWeatherAlertScreen.Event.SearchQueryChanged("Tor"))
-        }
+        send(AddNewWeatherAlertScreen.Event.SearchQueryChanged("Tor"))
         composeRule.waitUntil(timeoutMillis = 3_000) { state.citySuggestions.isNotEmpty() }
 
         assertThat(state.citySuggestions.first().city).isEqualTo("Toronto")
@@ -228,27 +222,23 @@ class AddWeatherAlertPresenterTest {
     fun `navigation events go back and open settings`() {
         present(ScriptedRepository(ApiResult.success(AppForecastData(hourlyPrecipitation = emptyList()))))
 
-        composeRule.runOnIdle { state.eventSink(AddNewWeatherAlertScreen.Event.ForecastServiceIconClicked) }
-        composeRule.runOnIdle { state.eventSink(AddNewWeatherAlertScreen.Event.GoBack) }
+        send(AddNewWeatherAlertScreen.Event.ForecastServiceIconClicked)
+        send(AddNewWeatherAlertScreen.Event.GoBack)
 
         assertThat(navigator.goToCalls).containsExactly(UserSettingsScreen)
         assertThat(navigator.popCalls).hasSize(1)
     }
 
     private fun selectCityAndSave() {
-        composeRule.runOnIdle {
-            state.eventSink(AddNewWeatherAlertScreen.Event.OnCitySelected(city))
-        }
-        composeRule.waitUntil(timeoutMillis = 5_000) { state.isAllInputValid }
-        composeRule.runOnIdle {
-            state.eventSink(
-                AddNewWeatherAlertScreen.Event.SaveSettingsClicked(
-                    selectedAlertType = WeatherAlertCategory.SNOW_FALL,
-                    snowThreshold = 5f,
-                    rainThreshold = 10f,
-                ),
-            )
-        }
+        send(AddNewWeatherAlertScreen.Event.OnCitySelected(city))
+        awaitState { it.isAllInputValid }
+        send(
+            AddNewWeatherAlertScreen.Event.SaveSettingsClicked(
+                selectedAlertType = WeatherAlertCategory.SNOW_FALL,
+                snowThreshold = 5f,
+                rainThreshold = 10f,
+            ),
+        )
     }
 
     private fun present(repository: WeatherRepository) {
@@ -265,6 +255,13 @@ class AddWeatherAlertPresenterTest {
                 state = presenter.present()
             }
         }
+        composeRule.waitForIdle()
+    }
+
+    private fun send(vararg events: AddNewWeatherAlertScreen.Event) {
+        composeRule.runOnIdle { events.forEach { state.eventSink(it) } }
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeByFrame()
         composeRule.waitForIdle()
     }
 
