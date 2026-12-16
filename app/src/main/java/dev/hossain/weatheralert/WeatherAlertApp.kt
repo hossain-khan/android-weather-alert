@@ -5,7 +5,7 @@ import androidx.work.Configuration
 import dev.hossain.weatheralert.di.AppGraph
 import dev.hossain.weatheralert.notification.createAppNotificationChannel
 import dev.hossain.weatheralert.util.CrashlyticsTree
-import dev.hossain.weatheralert.work.scheduleWeatherAlertsWorkFromPreferences
+import dev.hossain.weatheralert.work.observeWeatherUpdateIntervalForScheduling
 import dev.zacsweers.metro.createGraphFactory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,8 +43,9 @@ class WeatherAlertApp :
         installLoggingTree()
 
         createAppNotificationChannel(context = this)
-        // Read the interval off the main thread instead of blocking DataStore in onCreate().
-        applicationScope.scheduleWeatherAlertsWorkFromPreferences(
+        // One ordered, preference-driven scheduling path: reads off the main thread and keeps
+        // WorkManager in sync when the user changes the interval.
+        applicationScope.observeWeatherUpdateIntervalForScheduling(
             context = this,
             preferencesManager = appGraph.preferencesManager,
         )

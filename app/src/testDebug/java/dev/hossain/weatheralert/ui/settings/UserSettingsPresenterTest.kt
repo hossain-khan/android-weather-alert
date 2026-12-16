@@ -1,5 +1,6 @@
 package dev.hossain.weatheralert.ui.settings
 
+import android.app.Application
 import android.content.Context
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -15,7 +16,7 @@ import dev.hossain.weatheralert.test.RecordingNavigator
 import dev.hossain.weatheralert.ui.addapikey.BringYourOwnApiKeyScreen
 import dev.hossain.weatheralert.ui.theme.WeatherAlertAppTheme
 import dev.hossain.weatheralert.work.WEATHER_CHECKER_WORKER_ID
-import dev.hossain.weatheralert.work.scheduleWeatherAlertsWork
+import dev.hossain.weatheralert.work.observeWeatherUpdateIntervalForScheduling
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,10 +29,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
 class UserSettingsPresenterTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -84,10 +87,10 @@ class UserSettingsPresenterTest {
 
     @Test
     fun `selecting an update frequency persists it and updates the scheduled work`() {
-        // Seed an existing schedule and preference at the default interval so the UPDATE policy
-        // has something to replace, like an upgrading user would have.
+        // Seed a saved interval and start the same preference-driven scheduler the app uses.
         runBlocking { preferencesManager.savePreferredUpdateInterval(12L) }
-        scheduleWeatherAlertsWork(context, updateIntervalHours = 12L)
+        dataStoreScope.observeWeatherUpdateIntervalForScheduling(context, preferencesManager)
+        awaitScheduledInterval(TimeUnit.HOURS.toMillis(12))
         present()
         awaitState { it.selectedUpdateFrequency == 12L }
 
@@ -100,14 +103,7 @@ class UserSettingsPresenterTest {
         awaitState { it.selectedUpdateFrequency == 6L }
 
         assertThat(runBlocking { preferencesManager.preferredUpdateInterval.first() }).isEqualTo(6L)
-        val scheduledWork =
-            WorkManager
-                .getInstance(context)
-                .getWorkInfosForUniqueWork(WEATHER_CHECKER_WORKER_ID)
-                .get()
-        assertThat(scheduledWork).hasSize(1)
-        val repeatIntervalMillis = scheduledWork.single().periodicityInfo?.repeatIntervalMillis
-        assertThat(repeatIntervalMillis).isEqualTo(TimeUnit.HOURS.toMillis(6))
+        awaitScheduledInterval(TimeUnit.HOURS.toMillis(6))
     }
 
     @Test
@@ -168,5 +164,16 @@ class UserSettingsPresenterTest {
 
     private fun awaitState(predicate: (UserSettingsScreen.State) -> Boolean) {
         composeRule.waitUntil(timeoutMillis = 5_000) { predicate(state) }
+    }
+
+    private fun awaitScheduledInterval(expectedMillis: Long) {
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            val scheduledWork =
+                WorkManager
+                    .getInstance(context)
+                    .getWorkInfosForUniqueWork(WEATHER_CHECKER_WORKER_ID)
+                    .get()
+            scheduledWork.singleOrNull()?.periodicityInfo?.repeatIntervalMillis == expectedMillis
+        }
     }
 }

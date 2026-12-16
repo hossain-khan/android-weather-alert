@@ -14,7 +14,8 @@ import dev.hossain.weatheralert.data.PreferencesManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.util.concurrent.TimeUnit
@@ -82,25 +83,29 @@ fun scheduleWeatherAlertsWork(
 }
 
 /**
- * Reads the user's update interval off the main thread and schedules the weather worker.
+ * Single preference-driven scheduling path for startup and settings.
  *
- * Kept separate from [scheduleWeatherAlertsWork] so startup code can call it without blocking on
- * DataStore.
+ * Collects the interval flow for as long as the scope lives and re-schedules whenever the saved
+ * preference changes. Using one ordered collector avoids a stale startup read overwriting a newer
+ * interval saved in Settings.
  */
-internal fun CoroutineScope.scheduleWeatherAlertsWorkFromPreferences(
+internal fun CoroutineScope.observeWeatherUpdateIntervalForScheduling(
     context: Context,
     preferencesManager: PreferencesManager,
 ): Job =
     launch {
-        try {
-            val updateIntervalHours = preferencesManager.preferredUpdateInterval.first()
-            scheduleWeatherAlertsWork(context = context, updateIntervalHours = updateIntervalHours)
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Exception) {
-            // Startup scheduling must never take the app down (e.g. WorkManager unavailable).
-            Timber.tag(WORKER_LOG_TAG).e(error, "Failed to schedule weather alerts work.")
-        }
+        preferencesManager.preferredUpdateInterval
+            .distinctUntilChanged()
+            .collect { updateIntervalHours ->
+                try {
+                    scheduleWeatherAlertsWork(context = context, updateIntervalHours = updateIntervalHours)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    // Scheduling must never take the app down (e.g. WorkManager unavailable).
+                    Timber.tag(WORKER_LOG_TAG).e(error, "Failed to schedule weather alerts work.")
+                }
+            }
     }
 
 /**
