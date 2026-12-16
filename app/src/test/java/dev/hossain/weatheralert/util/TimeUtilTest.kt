@@ -2,91 +2,81 @@ package dev.hossain.weatheralert.util
 
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import java.util.concurrent.TimeUnit
 
+/**
+ * Uses a fixed clock so the 24-hour boundary is deterministic.
+ *
+ * These tests used to compare against a live `System.currentTimeMillis()`, so a millisecond
+ * elapsing between the test's read and the implementation's read flipped
+ * `isOlderThan24Hours(exactly 24 hours ago)` from false to true and failed the build at random.
+ */
 class TimeUtilTest {
-    private val timeUtil: TimeUtil = TimeUtilImpl(DefaultClockProvider())
+    private val fixedClock =
+        Clock.fixed(Instant.parse("2025-01-05T00:00:00Z"), ZoneId.systemDefault())
+
+    private val timeUtil: TimeUtil =
+        TimeUtilImpl(
+            object : ClockProvider {
+                override fun getClock(): Clock = fixedClock
+            },
+        )
+
+    private val now = fixedClock.millis()
 
     @Test
-    fun getCurrentTimeMillis_returnsCurrentSystemTime() {
-        val currentTime = System.currentTimeMillis()
-        assertThat(timeUtil.getCurrentTimeMillis() >= currentTime).isTrue()
+    fun getCurrentTimeMillis_returnsTheProviderClockTime() {
+        assertThat(timeUtil.getCurrentTimeMillis()).isEqualTo(now)
+    }
+
+    @Test
+    fun isOlderThan24Hours_returnsFalseForCurrentTimestamp() {
+        assertThat(timeUtil.isOlderThan24Hours(timeInMillis = now)).isFalse()
     }
 
     @Test
     fun isOlderThan24Hours_returnsFalseForTimestamp1HourAgo() {
-        val currentTime = System.currentTimeMillis()
-        val oneHourInMillis = 1 * 60 * 60 * 1000
         assertThat(
-            timeUtil.isOlderThan24Hours(
-                timeInMillis = currentTime - oneHourInMillis,
-            ),
+            timeUtil.isOlderThan24Hours(timeInMillis = now - TimeUnit.HOURS.toMillis(1)),
         ).isFalse()
     }
 
     @Test
     fun isOlderThan24Hours_returnsFalseForTimestamp23HoursAgo() {
-        val currentTime = System.currentTimeMillis()
-        val twentyThreeHoursInMillis = 23 * 60 * 60 * 1000
         assertThat(
-            timeUtil.isOlderThan24Hours(
-                timeInMillis = currentTime - twentyThreeHoursInMillis,
-            ),
+            timeUtil.isOlderThan24Hours(timeInMillis = now - TimeUnit.HOURS.toMillis(23)),
         ).isFalse()
     }
 
     @Test
     fun isOlderThan24Hours_returnsFalseForTimestampExactly24HoursAgo() {
-        // Implementation uses > (greater than), so exactly 24 hours returns false
-        val currentTime = System.currentTimeMillis()
-        val twentyFourHoursInMillis = 24 * 60 * 60 * 1000L
+        // The implementation uses > (greater than), so exactly 24 hours is still fresh.
         assertThat(
-            timeUtil.isOlderThan24Hours(
-                timeInMillis = currentTime - twentyFourHoursInMillis,
-            ),
+            timeUtil.isOlderThan24Hours(timeInMillis = now - TimeUnit.DAYS.toMillis(1)),
         ).isFalse()
-    }
-
-    @Test
-    fun isOlderThan24Hours_returnsTrueForTimestamp48HoursAgo() {
-        val currentTime = System.currentTimeMillis()
-        val fortyEightHoursInMillis = 48 * 60 * 60 * 1000L
-        assertThat(
-            timeUtil.isOlderThan24Hours(
-                timeInMillis = currentTime - fortyEightHoursInMillis,
-            ),
-        ).isTrue()
     }
 
     @Test
     fun isOlderThan24Hours_returnsTrueForTimestampJustOver24HoursAgo() {
-        val currentTime = System.currentTimeMillis()
-        val justOver24HoursInMillis = (24 * 60 * 60 * 1000L) + 1
         assertThat(
-            timeUtil.isOlderThan24Hours(
-                timeInMillis = currentTime - justOver24HoursInMillis,
-            ),
+            timeUtil.isOlderThan24Hours(timeInMillis = now - TimeUnit.DAYS.toMillis(1) - 1),
         ).isTrue()
     }
 
     @Test
-    fun isOlderThan24Hours_returnsFalseForCurrentTimestamp() {
-        val currentTime = System.currentTimeMillis()
+    fun isOlderThan24Hours_returnsTrueForTimestamp48HoursAgo() {
         assertThat(
-            timeUtil.isOlderThan24Hours(
-                timeInMillis = currentTime,
-            ),
-        ).isFalse()
+            timeUtil.isOlderThan24Hours(timeInMillis = now - TimeUnit.DAYS.toMillis(2)),
+        ).isTrue()
     }
 
     @Test
     fun isOlderThan24Hours_returnsTrueForVeryOldTimestamp() {
-        // Test with a timestamp from a week ago
-        val currentTime = System.currentTimeMillis()
-        val oneWeekInMillis = 7 * 24 * 60 * 60 * 1000L
         assertThat(
-            timeUtil.isOlderThan24Hours(
-                timeInMillis = currentTime - oneWeekInMillis,
-            ),
+            timeUtil.isOlderThan24Hours(timeInMillis = now - TimeUnit.DAYS.toMillis(7)),
         ).isTrue()
     }
 }
