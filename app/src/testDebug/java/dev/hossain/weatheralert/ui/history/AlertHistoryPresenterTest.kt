@@ -155,8 +155,14 @@ class AlertHistoryPresenterTest {
 
         send(AlertHistoryScreen.Event.ExportHistory)
         val exportsDir = File(context.cacheDir, "exports")
+        // Wait for the CSV writer to finish, not just for the file to appear.
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            exportsDir.listFiles()?.any { it.name.endsWith(".csv") } == true
+            exportsDir.listFiles()?.any { file ->
+                file.name.endsWith(".csv") &&
+                    runCatching { file.readText() }.getOrDefault("").let { content ->
+                        content.startsWith("Date,City") && content.contains("Toronto")
+                    }
+            } == true
         }
 
         val csv = exportsDir.listFiles()!!.first { it.name.endsWith(".csv") }.readText()
