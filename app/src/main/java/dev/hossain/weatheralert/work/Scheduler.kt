@@ -49,7 +49,7 @@ internal const val WEATHER_CHECKER_WORKER_ID = "WeatherAlertWork"
 /**
  * Worker ID for debug purpose.
  */
-private const val WEATHER_CHECKER_WORKER_DEBUG_ID = "WeatherAlertWork_DEBUG"
+internal const val WEATHER_CHECKER_WORKER_DEBUG_ID = "WeatherAlertWork_DEBUG"
 
 /**
  * Enqueue weather check worker to run in background using WorkManager.
