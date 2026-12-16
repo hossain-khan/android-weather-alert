@@ -64,7 +64,7 @@ jobs:
       # - build/reports/kover/report.xml
       - name: Build and run tests
         if: steps.filter.outputs.src == 'true'
-        run: ./gradlew koverHtmlReport koverXmlReport
+        run: ./gradlew koverHtmlReport koverXmlReport koverVerify
 
       # https://github.com/actions/upload-artifact
       - name: Upload Kover report

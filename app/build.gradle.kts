@@ -172,14 +172,18 @@ kover {
                     "*BottomSheetKt*",
                     "*PreviewKt*",
                     "*ComposableSingletons*",
+                    // Compose-only files whose class names do not follow the *ScreenKt pattern
+                    "*.ui.details.WeatherAlertDetailsKt*",
+                    "*.ui.alertslist.MainMenuItemsKt*",
+                    "*.ui.devtools.DevToolsUiUtilsKt*",
                     // Android UI entry points
                     "*Activity*",
                     "*Application*",
                 )
                 annotatedBy(
-                    "androidx.compose.runtime.Composable",
+                    // Note: @Composable is deliberately NOT excluded - Circuit presenters
+                    // implement present() as @Composable and that is where their logic lives.
                     "androidx.compose.ui.tooling.preview.Preview",
-                    "*Composable",
                     "*Parcelize",
                     "*Preview",
                     "javax.annotation.processing.Generated",
@@ -187,8 +191,8 @@ kover {
             }
         }
 
-        variant("prodRelease") {
-            // verification only for 'release' build variant
+        // Unit tests run on the debug build type, so verify the production debug variant.
+        variant("prodDebug") {
             verify {
                 rule {
                     minBound(50)
