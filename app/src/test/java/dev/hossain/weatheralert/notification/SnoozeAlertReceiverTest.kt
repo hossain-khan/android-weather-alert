@@ -1,23 +1,28 @@
 package dev.hossain.weatheralert.notification
 
+import android.app.Application
 import android.content.Context
+import android.content.Intent
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import dev.hossain.weatheralert.datamodel.WeatherAlertCategory
 import dev.hossain.weatheralert.db.Alert
+import dev.hossain.weatheralert.db.AlertDao
 import dev.hossain.weatheralert.db.AppDatabase
 import dev.hossain.weatheralert.db.City
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * The snooze broadcast must never crash the process: DB failures and timeouts are logged, the
@@ -108,6 +113,91 @@ class SnoozeAlertReceiverTest {
             job.join()
 
             assertThat(job.isCancelled).isTrue()
+        }
+
+    @Test
+    @Config(application = Application::class)
+    fun `onReceive does not throw when the application is not WeatherAlertApp`() {
+        val intent =
+            Intent(SnoozeAlertReceiver.ACTION_SNOOZE_ALERT).apply {
+                putExtra(SnoozeAlertReceiver.EXTRA_ALERT_ID, 1L)
+                putExtra(SnoozeAlertReceiver.EXTRA_SNOOZE_DURATION, SnoozeAlertReceiver.SNOOZE_1_HOUR)
+            }
+
+        // Previously this cast threw ClassCastException and crashed the process.
+        receiver.onReceive(context, intent)
+    }
+
+    @Test
+    fun `launchSnooze always finishes the broadcast when the write fails`() =
+        runBlocking {
+            var finished = false
+            val failingDao =
+                object : AlertDao by database.alertDao() {
+                    override suspend fun updateSnoozeUntil(
+                        alertId: Long,
+                        snoozedUntil: Long?,
+                    ): Int = throw IllegalStateException("database is locked")
+                }
+
+            receiver
+                .launchSnooze(
+                    scope = this,
+                    alertDao = failingDao,
+                    alertId = 1L,
+                    snoozedUntil = 0L,
+                    cancelNotification = {},
+                    onFinished = { finished = true },
+                ).join()
+
+            assertThat(finished).isTrue()
+        }
+
+    @Test
+    fun `launchSnooze finishes after a successful snooze`() =
+        runBlocking {
+            var finished = false
+            var dismissed = false
+            val alertId = createAlert()
+
+            receiver
+                .launchSnooze(
+                    scope = this,
+                    alertDao = database.alertDao(),
+                    alertId = alertId,
+                    snoozedUntil = 123_456L,
+                    cancelNotification = { dismissed = true },
+                    onFinished = { finished = true },
+                ).join()
+
+            assertThat(finished).isTrue()
+            assertThat(dismissed).isTrue()
+        }
+
+    @Test
+    fun `launchSnooze finishes when the write hangs and times out`() =
+        runTest {
+            var finished = false
+            val hangingDao =
+                object : AlertDao by database.alertDao() {
+                    override suspend fun updateSnoozeUntil(
+                        alertId: Long,
+                        snoozedUntil: Long?,
+                    ): Int = awaitCancellation()
+                }
+
+            receiver.launchSnooze(
+                scope = this,
+                alertDao = hangingDao,
+                alertId = 1L,
+                snoozedUntil = 0L,
+                cancelNotification = {},
+                onFinished = { finished = true },
+                timeoutMillis = 100,
+            )
+            advanceUntilIdle()
+
+            assertThat(finished).isTrue()
         }
 
     private fun createAlert(): Long =

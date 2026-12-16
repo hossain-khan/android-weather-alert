@@ -9,6 +9,7 @@ import dev.hossain.weatheralert.db.AlertDao
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
@@ -58,17 +59,40 @@ class SnoozeAlertReceiver : BroadcastReceiver() {
 
         // Use goAsync() to ensure the system keeps the process alive during async work
         val pendingResult = goAsync()
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        launchSnooze(
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+            alertDao = alertDao,
+            alertId = alertId,
+            snoozedUntil = snoozedUntil,
+            cancelNotification = { cancelNotification(context, notificationTag, notificationId) },
+            onFinished = { pendingResult.finish() },
+        )
+    }
+
+    /**
+     * Runs the snooze off the main thread and always releases the broadcast via [onFinished].
+     *
+     * Split out of [onReceive] so the `goAsync`/finish path can be tested without a real
+     * broadcast dispatch.
+     */
+    internal fun launchSnooze(
+        scope: CoroutineScope,
+        alertDao: AlertDao,
+        alertId: Long,
+        snoozedUntil: Long,
+        cancelNotification: () -> Unit,
+        onFinished: () -> Unit,
+        timeoutMillis: Long = SNOOZE_TIMEOUT_MILLIS,
+    ): Job =
+        scope.launch {
             try {
-                runSnoozeSafely {
+                runSnoozeSafely(timeoutMillis = timeoutMillis) {
                     val snoozed =
                         applySnooze(
                             alertDao = alertDao,
                             alertId = alertId,
                             snoozedUntil = snoozedUntil,
-                            cancelNotification = {
-                                cancelNotification(context, notificationTag, notificationId)
-                            },
+                            cancelNotification = cancelNotification,
                         )
                     if (!snoozed) {
                         Timber.w("SnoozeAlertReceiver: alert $alertId no longer exists; snooze skipped.")
@@ -76,15 +100,17 @@ class SnoozeAlertReceiver : BroadcastReceiver() {
                 }
             } finally {
                 // Always release the broadcast, even if the work above failed.
-                pendingResult.finish()
+                onFinished()
             }
         }
-    }
 
     /**
      * Applies the snooze and dismisses the notification.
      *
-     * @return false when the alert no longer exists, so a deleted alert is not reported as snoozed.
+     * The update is a single atomic statement: if the alert was deleted between dispatch and this
+     * call, SQLite updates zero rows and nothing is dismissed or reported as snoozed.
+     *
+     * @return false when no row was updated.
      */
     internal suspend fun applySnooze(
         alertDao: AlertDao,
@@ -92,13 +118,12 @@ class SnoozeAlertReceiver : BroadcastReceiver() {
         snoozedUntil: Long,
         cancelNotification: () -> Unit,
     ): Boolean {
-        val alert = alertDao.getAlertWithCity(alertId)
-        if (alert == null) {
-            Timber.w("SnoozeAlertReceiver: alert $alertId was deleted; nothing to snooze.")
+        val updatedRows = alertDao.updateSnoozeUntil(alertId, snoozedUntil)
+        if (updatedRows == 0) {
+            Timber.w("SnoozeAlertReceiver: alert $alertId no longer exists; nothing to snooze.")
             return false
         }
 
-        alertDao.updateSnoozeUntil(alertId, snoozedUntil)
         Timber.d("Alert $alertId snoozed until ${java.util.Date(snoozedUntil)}")
         cancelNotification()
         return true
