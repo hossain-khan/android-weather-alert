@@ -9,6 +9,8 @@ import com.openmeteo.api.model.OpenMeteoForecastResponse
 import com.slack.eithernet.ApiResult
 import com.weatherapi.api.di.WeatherApiModule
 import dev.hossain.weatheralert.datamodel.AppForecastData
+import dev.hossain.weatheralert.datamodel.Rain
+import dev.hossain.weatheralert.datamodel.Snow
 import dev.hossain.weatheralert.datamodel.WeatherAlertCategory
 import dev.hossain.weatheralert.datamodel.WeatherForecastService
 import dev.hossain.weatheralert.db.Alert
@@ -16,6 +18,7 @@ import dev.hossain.weatheralert.db.AlertDao
 import dev.hossain.weatheralert.db.AppDatabase
 import dev.hossain.weatheralert.db.City
 import dev.hossain.weatheralert.db.CityDao
+import dev.hossain.weatheralert.db.CityForecast
 import dev.hossain.weatheralert.db.CityForecastDao
 import dev.hossain.weatheralert.di.RepositoryTestGraph
 import dev.hossain.weatheralert.test.TestUtils
@@ -35,6 +38,7 @@ import org.robolectric.RobolectricTestRunner
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
+import java.util.concurrent.TimeUnit
 
 /**
  * Tests [WeatherRepository] using [MockWebServer].
@@ -529,6 +533,216 @@ class WeatherRepositoryTest {
             assertThat(result).isInstanceOf(ApiResult.Failure.HttpFailure::class.java)
         }
 
+    @Test
+    fun `given tomorrow io response - provides success response with parsed data`() =
+        runTest {
+            preferencesManager.savePreferredWeatherService(WeatherForecastService.TOMORROW_IO)
+            mockWebServer.enqueue(
+                MockResponse()
+                    .setResponseCode(200)
+                    .setBody(loadJsonFromResources("tomorrow-io-boston-forecast-2025-01-10.json")),
+            )
+
+            val result =
+                weatherRepository.getDailyForecast(
+                    alertId = 1,
+                    cityId = 1,
+                    latitude = 42.3478,
+                    longitude = -71.0466,
+                    skipCache = true,
+                )
+
+            assertThat(result).isInstanceOf(ApiResult.Success::class.java)
+            val forecast: AppForecastData = (result as ApiResult.Success).value
+            assertThat(forecast.latitude).isEqualTo(42.3478)
+            assertThat(forecast.longitude).isEqualTo(-71.0466)
+        }
+
+    @Test
+    fun `open meteo success is cached and reused for fresh requests`() =
+        runTest {
+            preferencesManager.savePreferredWeatherService(WeatherForecastService.OPEN_METEO)
+            val fakeOpenMeteo =
+                FakeOpenMeteoService {
+                    OpenMeteoForecastResponse(
+                        AppForecastData(
+                            latitude = 43.65,
+                            longitude = -79.38,
+                            snow = Snow(dailyCumulativeSnow = 4.0),
+                            rain = Rain(dailyCumulativeRain = 1.0),
+                            hourlyPrecipitation = emptyList(),
+                        ),
+                    )
+                }
+            val repository = buildRepository(openMeteoService = fakeOpenMeteo)
+
+            val fresh =
+                repository.getDailyForecast(
+                    alertId = 1,
+                    cityId = 1,
+                    latitude = 43.65,
+                    longitude = -79.38,
+                    skipCache = true,
+                )
+            val cached =
+                repository.getDailyForecast(
+                    alertId = 1,
+                    cityId = 1,
+                    latitude = 43.65,
+                    longitude = -79.38,
+                    skipCache = false,
+                )
+
+            assertThat(fresh).isInstanceOf(ApiResult.Success::class.java)
+            assertThat((fresh as ApiResult.Success).value.snow.dailyCumulativeSnow).isEqualTo(4.0)
+            assertThat(cached).isInstanceOf(ApiResult.Success::class.java)
+            assertThat((cached as ApiResult.Success).value.rain.dailyCumulativeRain).isEqualTo(1.0)
+            assertThat(fakeOpenMeteo.calls).isEqualTo(1)
+        }
+
+    @Test
+    fun `open meteo exception is mapped to UnknownFailure`() =
+        runTest {
+            preferencesManager.savePreferredWeatherService(WeatherForecastService.OPEN_METEO)
+            val failingOpenMeteo = FakeOpenMeteoService { throw IllegalStateException("open meteo down") }
+
+            val result =
+                buildRepository(openMeteoService = failingOpenMeteo).getDailyForecast(
+                    alertId = 1,
+                    cityId = 1,
+                    latitude = 43.65,
+                    longitude = -79.38,
+                    skipCache = true,
+                )
+
+            assertThat(result).isInstanceOf(ApiResult.Failure.UnknownFailure::class.java)
+        }
+
+    @Test
+    fun `a cached forecast older than 24 hours triggers a network refresh`() =
+        runTest {
+            preferencesManager.savePreferredWeatherService(WeatherForecastService.OPEN_WEATHER_MAP)
+            cityForecastDao.insertCityForecast(
+                CityForecast(
+                    alertId = 1,
+                    cityId = 1,
+                    latitude = 0.0,
+                    longitude = 0.0,
+                    dailyCumulativeSnow = 0.0,
+                    nextDaySnow = 0.0,
+                    dailyCumulativeRain = 0.0,
+                    nextDayRain = 0.0,
+                    forecastSourceService = WeatherForecastService.OPEN_WEATHER_MAP,
+                    createdAt = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(2),
+                    hourlyPrecipitation = emptyList(),
+                ),
+            )
+            mockWebServer.enqueue(
+                MockResponse()
+                    .setResponseCode(200)
+                    .setBody(loadJsonFromResources("open-weather-chicago.json")),
+            )
+
+            val result =
+                weatherRepository.getDailyForecast(
+                    alertId = 1,
+                    cityId = 1,
+                    latitude = 0.0,
+                    longitude = 0.0,
+                    skipCache = false,
+                )
+
+            assertThat(result).isInstanceOf(ApiResult.Success::class.java)
+            assertThat((result as ApiResult.Success).value.latitude).isEqualTo(33.44)
+            assertThat(mockWebServer.requestCount).isEqualTo(1)
+        }
+
+    @Test
+    fun `validating an open weather api key returns true on success`() =
+        runTest {
+            mockWebServer.enqueue(
+                MockResponse()
+                    .setResponseCode(200)
+                    .setBody(loadJsonFromResources("open-weather-overview-new-york.json")),
+            )
+
+            val result = weatherRepository.isValidApiKey(WeatherForecastService.OPEN_WEATHER_MAP, "key")
+
+            assertThat(result).isInstanceOf(ApiResult.Success::class.java)
+            assertThat((result as ApiResult.Success).value).isEqualTo(true)
+        }
+
+    @Test
+    fun `validating an open weather api key maps http failure`() =
+        runTest {
+            mockWebServer.enqueue(MockResponse().setResponseCode(401))
+
+            val result = weatherRepository.isValidApiKey(WeatherForecastService.OPEN_WEATHER_MAP, "bad-key")
+
+            assertThat(result).isInstanceOf(ApiResult.Failure.HttpFailure::class.java)
+            assertThat((result as ApiResult.Failure.HttpFailure).code).isEqualTo(401)
+        }
+
+    @Test
+    fun `validating a tomorrow io api key returns true on success`() =
+        runTest {
+            mockWebServer.enqueue(
+                MockResponse()
+                    .setResponseCode(200)
+                    .setBody(loadJsonFromResources("tomorrow-io-realtime-data-toronto.json")),
+            )
+
+            val result = weatherRepository.isValidApiKey(WeatherForecastService.TOMORROW_IO, "key")
+
+            assertThat(result).isInstanceOf(ApiResult.Success::class.java)
+            assertThat((result as ApiResult.Success).value).isEqualTo(true)
+        }
+
+    @Test
+    fun `validating a tomorrow io api key maps http failure`() =
+        runTest {
+            mockWebServer.enqueue(MockResponse().setResponseCode(403))
+
+            val result = weatherRepository.isValidApiKey(WeatherForecastService.TOMORROW_IO, "bad-key")
+
+            assertThat(result).isInstanceOf(ApiResult.Failure.HttpFailure::class.java)
+            assertThat((result as ApiResult.Failure.HttpFailure).code).isEqualTo(403)
+        }
+
+    @Test
+    fun `validating a weather api key returns true on success`() =
+        runTest {
+            mockWebServer.enqueue(
+                MockResponse()
+                    .setResponseCode(200)
+                    .setBody(loadJsonFromResources("weatherapi-oshawa-2025-02-12-lots-of-snow.json")),
+            )
+
+            val result = weatherRepository.isValidApiKey(WeatherForecastService.WEATHER_API, "key")
+
+            assertThat(result).isInstanceOf(ApiResult.Success::class.java)
+            assertThat((result as ApiResult.Success).value).isEqualTo(true)
+        }
+
+    @Test
+    fun `validating a weather api key maps http failure`() =
+        runTest {
+            mockWebServer.enqueue(MockResponse().setResponseCode(401))
+
+            val result = weatherRepository.isValidApiKey(WeatherForecastService.WEATHER_API, "bad-key")
+
+            assertThat(result).isInstanceOf(ApiResult.Failure.HttpFailure::class.java)
+            assertThat((result as ApiResult.Failure.HttpFailure).code).isEqualTo(401)
+        }
+
+    @Test
+    fun `validating an open meteo api key reports no key needed`() =
+        runTest {
+            val result = runCatching { weatherRepository.isValidApiKey(WeatherForecastService.OPEN_METEO, "any") }
+
+            assertThat(result.exceptionOrNull()).isInstanceOf(IllegalStateException::class.java)
+        }
+
     // Helper method to load JSON from resources using shared utility
     private fun loadJsonFromResources(fileName: String): String = TestUtils.loadJsonFromResources(fileName)
 
@@ -564,5 +778,21 @@ class WeatherRepositoryTest {
                 ),
             )
         println("Inserted alert with ID: $alertId")
+    }
+}
+
+private class FakeOpenMeteoService(
+    private val response: () -> OpenMeteoForecastResponse,
+) : OpenMeteoService {
+    var calls = 0
+        private set
+
+    override suspend fun getWeatherForecast(
+        latitude: Float,
+        longitude: Float,
+        clock: Clock,
+    ): OpenMeteoForecastResponse {
+        calls++
+        return response()
     }
 }

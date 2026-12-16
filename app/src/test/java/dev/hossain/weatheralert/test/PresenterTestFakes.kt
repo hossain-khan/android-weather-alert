@@ -62,6 +62,7 @@ internal class RecordingAnalytics : Analytics {
     var workerJobs = 0
     var workerSuccesses = 0
     var cityDetails = mutableListOf<Pair<Long, String>>()
+    val serviceUrls = mutableListOf<WeatherForecastService>()
 
     override suspend fun logScreenView(circuitScreen: KClass<out Screen>) {
         screenViews += circuitScreen
@@ -104,5 +105,7 @@ internal class RecordingAnalytics : Analytics {
         tutorials += isComplete
     }
 
-    override fun logViewServiceExternalUrl(weatherForecastService: WeatherForecastService) = Unit
+    override fun logViewServiceExternalUrl(weatherForecastService: WeatherForecastService) {
+        serviceUrls += weatherForecastService
+    }
 }
