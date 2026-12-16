@@ -5,12 +5,13 @@ import dev.hossain.weatheralert.datamodel.WeatherForecastService
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
+import kotlinx.coroutines.flow.first
 
 /**
  * Interface for providing the active weather service based on user preference.
  */
 interface ActiveWeatherService {
-    fun selectedService(): WeatherForecastService
+    suspend fun selectedService(): WeatherForecastService
 }
 
 /**
@@ -22,5 +23,5 @@ interface ActiveWeatherService {
 class ActiveWeatherServiceImpl(
     private val preferencesManager: PreferencesManager,
 ) : ActiveWeatherService {
-    override fun selectedService(): WeatherForecastService = preferencesManager.preferredWeatherForecastServiceSync
+    override suspend fun selectedService(): WeatherForecastService = preferencesManager.preferredWeatherForecastService.first()
 }

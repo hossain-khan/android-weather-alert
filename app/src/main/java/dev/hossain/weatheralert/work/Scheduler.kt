@@ -10,6 +10,13 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.Operation
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import dev.hossain.weatheralert.data.PreferencesManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.util.concurrent.TimeUnit
 
@@ -74,6 +81,32 @@ fun scheduleWeatherAlertsWork(
         request = weatherWorker,
     )
 }
+
+/**
+ * Single preference-driven scheduling path for startup and settings.
+ *
+ * Collects the interval flow for as long as the scope lives and re-schedules whenever the saved
+ * preference changes. Using one ordered collector avoids a stale startup read overwriting a newer
+ * interval saved in Settings.
+ */
+internal fun CoroutineScope.observeWeatherUpdateIntervalForScheduling(
+    context: Context,
+    preferencesManager: PreferencesManager,
+): Job =
+    launch {
+        preferencesManager.preferredUpdateInterval
+            .distinctUntilChanged()
+            .collect { updateIntervalHours ->
+                try {
+                    scheduleWeatherAlertsWork(context = context, updateIntervalHours = updateIntervalHours)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    // Scheduling must never take the app down (e.g. WorkManager unavailable).
+                    Timber.tag(WORKER_LOG_TAG).e(error, "Failed to schedule weather alerts work.")
+                }
+            }
+    }
 
 /**
  * Enqueue one-time weather check using worker for debugging.

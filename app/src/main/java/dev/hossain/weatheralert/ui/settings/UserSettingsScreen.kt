@@ -43,7 +43,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -68,7 +67,7 @@ import dev.hossain.weatheralert.ui.serviceConfig
 import dev.hossain.weatheralert.ui.theme.WeatherAlertAppTheme
 import dev.hossain.weatheralert.ui.theme.dimensions
 import dev.hossain.weatheralert.util.Analytics
-import dev.hossain.weatheralert.work.scheduleWeatherAlertsWork
+import dev.hossain.weatheralert.work.DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS
 import dev.hossain.weatheralert.work.supportedWeatherUpdateInterval
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Assisted
@@ -118,9 +117,9 @@ class UserSettingsPresenter
         @Composable
         override fun present(): UserSettingsScreen.State {
             val scope = rememberCoroutineScope()
-            val context = LocalContext.current
-            var selectedService by remember { mutableStateOf(WeatherForecastService.OPEN_WEATHER_MAP) }
+            var selectedService by remember { mutableStateOf(WeatherForecastService.WEATHER_API) }
             var isUserProvidedApiKeyInUse by remember { mutableStateOf(false) }
+            var selectedUpdateFrequency by remember { mutableStateOf(DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS) }
 
             LaunchedEffect(Unit) {
                 preferencesManager.preferredWeatherForecastService.collect { service ->
@@ -130,13 +129,19 @@ class UserSettingsPresenter
                 }
             }
 
+            LaunchedEffect(Unit) {
+                preferencesManager.preferredUpdateInterval.collect { interval ->
+                    selectedUpdateFrequency = interval
+                }
+            }
+
             LaunchedImpressionEffect {
                 analytics.logScreenView(UserSettingsScreen::class)
             }
 
             return UserSettingsScreen.State(
                 selectedService = selectedService,
-                selectedUpdateFrequency = preferencesManager.preferredUpdateIntervalSync,
+                selectedUpdateFrequency = selectedUpdateFrequency,
                 isUserProvidedApiKeyInUse = isUserProvidedApiKeyInUse,
             ) { event ->
                 when (event) {
@@ -161,7 +166,6 @@ class UserSettingsPresenter
                         scope.launch {
                             preferencesManager.savePreferredUpdateInterval(event.frequency)
                         }
-                        scheduleWeatherAlertsWork(context = context, event.frequency)
                     }
 
                     is UserSettingsScreen.Event.RemoveServiceApiKey -> {
@@ -315,7 +319,9 @@ fun WeatherUpdateFrequencyUi(
     selectedFrequency: Long,
     onUpdateFrequencySelected: (Long) -> Unit,
 ) {
-    var selectedIndex by remember { mutableIntStateOf(supportedWeatherUpdateInterval.indexOf(selectedFrequency)) }
+    var selectedIndex by remember(selectedFrequency) {
+        mutableIntStateOf(supportedWeatherUpdateInterval.indexOf(selectedFrequency))
+    }
     val options = supportedWeatherUpdateInterval.map { "$it hours" }
     Column {
         Text(

@@ -14,11 +14,8 @@ import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.runBlocking
 import timber.log.Timber
 import java.io.IOException
 
@@ -121,14 +118,6 @@ class PreferencesManager
                     }
                 }
 
-        /**
-         * Retrieves the saved API key from the user preferences in synchronous manner.
-         */
-        fun savedApiKey(service: WeatherForecastService): String? =
-            runBlocking {
-                userApiKey(service).firstOrNull()
-            }
-
         suspend fun saveUserApiKey(
             service: WeatherForecastService,
             apiKey: String,
@@ -201,17 +190,6 @@ class PreferencesManager
                 }
 
         /**
-         * Retrieves the active weather service based on user preference in synchronous manner.
-         */
-        val preferredWeatherForecastServiceSync: WeatherForecastService
-            get() =
-                runBlocking {
-                    val weatherForecastService = preferredWeatherForecastService.first()
-                    Timber.d("Returning preferredWeatherServiceSync: $weatherForecastService")
-                    return@runBlocking weatherForecastService
-                }
-
-        /**
          * @see preferredWeatherForecastService
          */
         suspend fun savePreferredWeatherService(service: WeatherForecastService) {
@@ -223,7 +201,6 @@ class PreferencesManager
         /**
          * Retrieves the user selected update interval for weather alerts.
          *
-         * @see preferredUpdateIntervalSync
          * @see savePreferredUpdateInterval
          */
         val preferredUpdateInterval: Flow<Long> =
@@ -238,14 +215,6 @@ class PreferencesManager
                         }
                         DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS
                     }
-                }
-
-        val preferredUpdateIntervalSync: Long
-            get() =
-                runBlocking {
-                    val interval = preferredUpdateInterval.first()
-                    Timber.d("Returning preferredUpdateIntervalSync: $interval")
-                    return@runBlocking interval
                 }
 
         /**
@@ -273,17 +242,6 @@ class PreferencesManager
             safeDataStoreData
                 .map { preferences: Preferences ->
                     preferences[UserPreferences.onboardingCompletedKey] ?: false
-                }
-
-        /**
-         * Retrieves whether the user has completed the onboarding flow in synchronous manner.
-         */
-        val isOnboardingCompletedSync: Boolean
-            get() =
-                runBlocking {
-                    val isCompleted = isOnboardingCompleted.first()
-                    Timber.d("Returning isOnboardingCompletedSync: $isCompleted")
-                    return@runBlocking isCompleted
                 }
 
         /**

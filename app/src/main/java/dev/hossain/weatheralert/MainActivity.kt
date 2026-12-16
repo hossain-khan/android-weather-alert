@@ -9,7 +9,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.lifecycleScope
 import com.slack.circuit.backstack.rememberSaveableBackStack
 import com.slack.circuit.foundation.Circuit
 import com.slack.circuit.foundation.CircuitCompositionLocals
@@ -21,10 +24,9 @@ import com.slack.circuit.runtime.screen.Screen
 import com.slack.circuit.sharedelements.SharedElementTransitionLayout
 import com.slack.circuitx.gesturenavigation.GestureNavigationDecorationFactory
 import dev.hossain.weatheralert.data.PreferencesManager
-import dev.hossain.weatheralert.deeplinking.buildDeepLinkedScreens
 import dev.hossain.weatheralert.deeplinking.deepLinkDestination
 import dev.hossain.weatheralert.deeplinking.deliverDeepLink
-import dev.hossain.weatheralert.deeplinking.rootScreen
+import dev.hossain.weatheralert.deeplinking.resolveStartScreens
 import dev.hossain.weatheralert.di.ActivityKey
 import dev.hossain.weatheralert.network.NetworkMonitor
 import dev.hossain.weatheralert.ui.theme.WeatherAlertAppTheme
@@ -33,6 +35,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
+import kotlinx.coroutines.launch
 import timber.log.Timber
 
 @ContributesIntoMap(AppScope::class, binding<Activity>())
@@ -52,9 +55,21 @@ class MainActivity
          */
         private var pendingDeepLink: Screen? = null
 
+        /**
+         * Start back stack resolved off the main thread; null while the splash screen is held.
+         */
+        private val startScreens = mutableStateOf<List<Screen>?>(null)
+
         @OptIn(ExperimentalSharedTransitionApi::class)
         override fun onCreate(savedInstanceState: Bundle?) {
+            val splashScreen = installSplashScreen()
             super.onCreate(savedInstanceState)
+
+            // Hold the splash screen until the onboarding flag has been read from DataStore.
+            splashScreen.setKeepOnScreenCondition { startScreens.value == null }
+            lifecycleScope.launch {
+                startScreens.value = resolveStartScreens(intent, preferencesManager)
+            }
 
             val action: String? = intent?.action
             val bundle: Bundle? = intent?.extras
@@ -65,15 +80,10 @@ class MainActivity
             setContent {
                 val windowSizeClass = currentWindowAdaptiveInfo().windowSizeClass
                 WeatherAlertAppTheme(dimensions = windowSizeClass.windowWidthSizeClass.dimensions()) {
+                    // The splash screen is still visible until the preference flow has resolved.
+                    val stack = startScreens.value ?: return@WeatherAlertAppTheme
+
                     // See https://slackhq.github.io/circuit/navigation/
-                    val stack: List<Screen> =
-                        remember {
-                            // One blocking preference read shared by the root screen and deep links.
-                            val isOnboardingCompleted = preferencesManager.isOnboardingCompletedSync
-                            Timber.d("Onboarding completed: $isOnboardingCompleted")
-                            buildDeepLinkedScreens(intent, isOnboardingCompleted)
-                                ?: listOf(rootScreen(isOnboardingCompleted))
-                        }
                     val backStack = rememberSaveableBackStack(stack)
                     navigator = rememberCircuitNavigator(backStack)
 

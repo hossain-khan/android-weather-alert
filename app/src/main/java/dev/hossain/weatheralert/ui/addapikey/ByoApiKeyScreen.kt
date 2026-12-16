@@ -132,13 +132,18 @@ class BringYourOwnApiKeyPresenter
             var isUserProvidedApiKey by remember { mutableStateOf(false) }
             var isApiCallInProgress by remember { mutableStateOf(false) }
             var snackbarData: SnackbarData? by remember { mutableStateOf(null) }
+            var hasUserEditedApiKey by remember { mutableStateOf(false) }
 
             LaunchedEffect(Unit) {
-                // Prepopulates the API key, IFF it was provided by user.
-                if (apiKeyProvider.hasUserProvidedApiKey(screen.weatherApiService)) {
-                    apiKey = apiKeyProvider.apiKey(screen.weatherApiService)
-                    isUserProvidedApiKey = true
-                    isApiKeyValid = apiKeyProvider.isValidKey(screen.weatherApiService, apiKey)
+                // Prepopulate the API key only if the user has not already started typing while
+                // the asynchronous preference read was in flight.
+                if (apiKeyProvider.hasUserProvidedApiKey(screen.weatherApiService) && !hasUserEditedApiKey) {
+                    val savedApiKey = apiKeyProvider.apiKey(screen.weatherApiService)
+                    if (!hasUserEditedApiKey) {
+                        apiKey = savedApiKey
+                        isUserProvidedApiKey = true
+                        isApiKeyValid = apiKeyProvider.isValidKey(screen.weatherApiService, savedApiKey)
+                    }
                 }
             }
 
@@ -157,6 +162,7 @@ class BringYourOwnApiKeyPresenter
             ) { event ->
                 when (event) {
                     is BringYourOwnApiKeyScreen.Event.ApiKeyChanged -> {
+                        hasUserEditedApiKey = true
                         apiKey = event.value
                         val isValidKey =
                             apiKeyProvider.isValidKey(screen.weatherApiService, event.value)

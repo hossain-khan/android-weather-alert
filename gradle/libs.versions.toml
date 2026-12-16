@@ -21,6 +21,7 @@ circuit = "0.34.0"
 composeBom = "2026.06.01"
 composeMaterial3 = "1.4.0"
 coreKtx = "1.19.0"
+coreSplashScreen = "1.2.0"
 coroutinesTest = "1.11.0"
 fragment = "1.8.9"
 
@@ -106,6 +107,7 @@ androidx-activity-compose = { group = "androidx.activity", name = "activity-comp
 # https://developer.android.com/develop/ui/compose/bom
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+androidx-core-splashscreen = { group = "androidx.core", name = "core-splashscreen", version.ref = "coreSplashScreen" }
 androidx-datastore-core = { group = "androidx.datastore", name = "datastore-core", version.ref = "dataStore" }
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "dataStore" }
 androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }

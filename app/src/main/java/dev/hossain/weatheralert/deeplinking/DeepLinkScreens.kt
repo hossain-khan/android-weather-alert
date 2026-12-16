@@ -4,8 +4,11 @@ import android.content.Intent
 import androidx.core.os.BundleCompat
 import com.slack.circuit.runtime.Navigator
 import com.slack.circuit.runtime.screen.Screen
+import dev.hossain.weatheralert.data.PreferencesManager
 import dev.hossain.weatheralert.ui.alertslist.CurrentWeatherAlertScreen
 import dev.hossain.weatheralert.ui.onboarding.OnboardingScreen
+import kotlinx.coroutines.flow.first
+import timber.log.Timber
 
 /**
  * Destination screen carried by a notification deep link, or null when the intent is not a deep
@@ -98,4 +101,19 @@ internal fun Navigator.deliverDeepLink(destination: Screen) {
     }
 
     openDeepLink(destination)
+}
+
+/**
+ * Resolves the cold-start back stack without blocking on DataStore.
+ *
+ * Used by [MainActivity][dev.hossain.weatheralert.MainActivity] while the splash screen is held.
+ */
+internal suspend fun resolveStartScreens(
+    intent: Intent,
+    preferencesManager: PreferencesManager,
+): List<Screen> {
+    val isOnboardingCompleted = preferencesManager.isOnboardingCompleted.first()
+    Timber.d("Onboarding completed: $isOnboardingCompleted")
+    return buildDeepLinkedScreens(intent, isOnboardingCompleted)
+        ?: listOf(rootScreen(isOnboardingCompleted))
 }

@@ -202,6 +202,12 @@ private fun StateManagementContent(
     val lastCheckTime by preferencesManager.lastWeatherCheckTime.collectAsState(
         initial = 0L,
     )
+    val openWeatherApiKey by preferencesManager.userApiKey(WeatherForecastService.OPEN_WEATHER_MAP).collectAsState(
+        initial = null,
+    )
+    val tomorrowIoApiKey by preferencesManager.userApiKey(WeatherForecastService.TOMORROW_IO).collectAsState(
+        initial = null,
+    )
 
     Column(
         modifier =
@@ -216,7 +222,8 @@ private fun StateManagementContent(
             updateInterval = updateInterval,
             isOnboardingCompleted = isOnboardingCompleted,
             lastCheckTime = lastCheckTime,
-            preferencesManager = preferencesManager,
+            openWeatherApiKey = openWeatherApiKey,
+            tomorrowIoApiKey = tomorrowIoApiKey,
         )
 
         // Reset Actions Card
@@ -239,12 +246,10 @@ private fun PreferencesViewerCard(
     updateInterval: Long,
     isOnboardingCompleted: Boolean,
     lastCheckTime: Long,
-    preferencesManager: PreferencesManager,
+    openWeatherApiKey: String?,
+    tomorrowIoApiKey: String?,
     modifier: Modifier = Modifier,
 ) {
-    val openWeatherApiKey = preferencesManager.savedApiKey(WeatherForecastService.OPEN_WEATHER_MAP)
-    val tomorrowIoApiKey = preferencesManager.savedApiKey(WeatherForecastService.TOMORROW_IO)
-
     Card(
         modifier = modifier.fillMaxWidth(),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
