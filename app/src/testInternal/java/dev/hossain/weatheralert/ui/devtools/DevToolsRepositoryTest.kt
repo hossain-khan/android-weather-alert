@@ -241,7 +241,6 @@ class DevToolsRepositoryTest {
             assertThat(generatedCount).isEqualTo(10)
             val history = alertHistoryDao.getAll()
             assertThat(history).hasSize(10)
-            assertThat(history.all { it.isTest }).isTrue()
             assertThat(history.all { it.alertId == null }).isTrue()
             assertThat(alertDao.getAll()).isEmpty()
         }
@@ -271,7 +270,6 @@ class DevToolsRepositoryTest {
                 assertThat(entry.triggeredAt).isAtMost(endTime)
                 assertThat(entry.cityName).isIn(cities)
                 assertThat(entry.alertCategory).isIn(categories)
-                assertThat(entry.isTest).isTrue()
             }
         }
 
@@ -298,28 +296,25 @@ class DevToolsRepositoryTest {
         }
 
     @Test
-    fun `getHistoryStats returns correct counts including test entries`() =
+    fun `getHistoryStats returns correct counts`() =
         runTest {
             val currentTime = System.currentTimeMillis()
             alertHistoryDao.insert(
                 createTestHistoryEntry(
                     triggeredAt = currentTime - (3 * MILLIS_IN_DAY),
                     category = WeatherAlertCategory.SNOW_FALL,
-                    isTest = false,
                 ),
             )
             alertHistoryDao.insert(
                 createTestHistoryEntry(
                     triggeredAt = currentTime - (10 * MILLIS_IN_DAY),
                     category = WeatherAlertCategory.RAIN_FALL,
-                    isTest = false,
                 ),
             )
             alertHistoryDao.insert(
                 createTestHistoryEntry(
                     triggeredAt = currentTime - (35 * MILLIS_IN_DAY),
                     category = WeatherAlertCategory.SNOW_FALL,
-                    isTest = true,
                 ),
             )
 
@@ -330,39 +325,10 @@ class DevToolsRepositoryTest {
             assertThat(stats.last30DaysCount).isEqualTo(2)
             assertThat(stats.snowCount).isEqualTo(2)
             assertThat(stats.rainCount).isEqualTo(1)
-            assertThat(stats.testCount).isEqualTo(1)
         }
 
     @Test
-    fun `clearTestHistory removes only test history entries`() =
-        runTest {
-            val now = System.currentTimeMillis()
-            repository.generateAlertHistory(
-                count = 5,
-                startTime = now - SEVEN_DAYS_IN_MILLIS,
-                endTime = now,
-                cities = listOf("Test City"),
-                categories = listOf(WeatherAlertCategory.SNOW_FALL),
-            )
-            alertHistoryDao.insert(
-                createTestHistoryEntry(
-                    triggeredAt = now - MILLIS_IN_DAY,
-                    category = WeatherAlertCategory.RAIN_FALL,
-                    isTest = false,
-                ),
-            )
-
-            val clearedCount = repository.clearTestHistory()
-
-            assertThat(clearedCount).isEqualTo(5)
-            val remaining = alertHistoryDao.getAll()
-            assertThat(remaining).hasSize(1)
-            assertThat(remaining.single().isTest).isFalse()
-            assertThat(remaining.single().alertCategory).isEqualTo(WeatherAlertCategory.RAIN_FALL)
-        }
-
-    @Test
-    fun `clearAllHistory removes both real and test history`() =
+    fun `clearAllHistory removes all history entries`() =
         runTest {
             val now = System.currentTimeMillis()
             repository.generateAlertHistory(
@@ -376,7 +342,6 @@ class DevToolsRepositoryTest {
                 createTestHistoryEntry(
                     triggeredAt = now - MILLIS_IN_DAY,
                     category = WeatherAlertCategory.RAIN_FALL,
-                    isTest = false,
                 ),
             )
 
@@ -384,6 +349,7 @@ class DevToolsRepositoryTest {
 
             assertThat(clearedCount).isEqualTo(4)
             assertThat(alertHistoryDao.getAll()).isEmpty()
+            assertThat(repository.getHistoryCount()).isEqualTo(0)
         }
 
     @Test
@@ -440,13 +406,12 @@ class DevToolsRepositoryTest {
             cityDao.insertCity(city2)
             repository.createTestAlert(1, WeatherAlertCategory.SNOW_FALL, 10f, "Test")
             alertDao.insertAlert(Alert(cityId = 2, alertCategory = WeatherAlertCategory.RAIN_FALL, threshold = 5f, notes = "Real"))
-            alertHistoryDao.insert(createTestHistoryEntry(triggeredAt = System.currentTimeMillis(), isTest = true))
+            alertHistoryDao.insert(createTestHistoryEntry(triggeredAt = System.currentTimeMillis()))
 
             assertThat(repository.getCityCount()).isEqualTo(2)
             assertThat(repository.getAlertCount()).isEqualTo(2)
             assertThat(repository.getHistoryCount()).isEqualTo(1)
             assertThat(repository.getTestAlertCount()).isEqualTo(1)
-            assertThat(repository.getHistoryStats().testCount).isEqualTo(1)
         }
 
     // City operations tests
@@ -550,7 +515,6 @@ class DevToolsRepositoryTest {
     private fun createTestHistoryEntry(
         triggeredAt: Long,
         category: WeatherAlertCategory = WeatherAlertCategory.SNOW_FALL,
-        isTest: Boolean = false,
         cityName: String = "Test City",
     ) = AlertHistory(
         alertId = null,
@@ -559,7 +523,6 @@ class DevToolsRepositoryTest {
         thresholdValue = 10.0f,
         cityName = cityName,
         alertCategory = category,
-        isTest = isTest,
     )
 
     private fun createForecast(

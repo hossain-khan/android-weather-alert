@@ -74,7 +74,7 @@ data object DeveloperPortalScreen : Screen {
         val gitCommitHash: String = "",
         val buildVariant: String = "",
         val testAlertCount: Int = 0,
-        val testHistoryCount: Int = 0,
+        val historyCount: Int = 0,
         val forecastCacheCount: Int = 0,
         val message: String? = null,
         val messageId: Long = 0L,
@@ -114,7 +114,7 @@ class DeveloperPortalPresenter
             val scope = rememberCoroutineScope()
 
             var testAlertCount by remember { mutableIntStateOf(0) }
-            var testHistoryCount by remember { mutableIntStateOf(0) }
+            var historyCount by remember { mutableIntStateOf(0) }
             var forecastCacheCount by remember { mutableIntStateOf(0) }
             var message by remember { mutableStateOf<String?>(null) }
             var messageId by remember { mutableLongStateOf(0L) }
@@ -133,7 +133,7 @@ class DeveloperPortalPresenter
             LaunchedEffect(refreshTrigger) {
                 runCatching {
                     testAlertCount = repository.getTestAlertCount()
-                    testHistoryCount = repository.getHistoryStats().testCount
+                    historyCount = repository.getHistoryCount()
                     forecastCacheCount = repository.getForecastCount()
                 }.onFailure {
                     Timber.tag("DevPortal").e(it, "Failed to load portal stats")
@@ -148,7 +148,7 @@ class DeveloperPortalPresenter
                 gitCommitHash = BuildConfig.GIT_COMMIT_HASH,
                 buildVariant = buildVariant,
                 testAlertCount = testAlertCount,
-                testHistoryCount = testHistoryCount,
+                historyCount = historyCount,
                 forecastCacheCount = forecastCacheCount,
                 message = message,
                 messageId = messageId,
@@ -192,7 +192,7 @@ class DeveloperPortalPresenter
                         scope.launch {
                             runCatching {
                                 val alerts = repository.deleteAllTestAlerts()
-                                val history = repository.clearTestHistory()
+                                val history = repository.clearAllHistory()
                                 val forecasts = repository.clearForecastCache()
                                 Triple(alerts, history, forecasts)
                             }.onSuccess { (alerts, history, forecasts) ->
@@ -200,7 +200,7 @@ class DeveloperPortalPresenter
                                     .tag("DevPortal")
                                     .d("Cleaned test data: alerts=$alerts, history=$history, forecasts=$forecasts")
                                 postMessage(
-                                    "Cleaned $alerts test alert(s), $history test history entr${if (history == 1) "y" else "ies"}, $forecasts forecast(s)",
+                                    "Cleaned $alerts test alert(s), $history history entr${if (history == 1) "y" else "ies"}, $forecasts forecast(s)",
                                 )
                                 refreshTrigger++
                             }.onFailure { error ->
@@ -268,8 +268,8 @@ private fun DeveloperPortalContent(
                         DevTool(
                             icon = Icons.Default.DateRange,
                             title = "History Simulator",
-                            description = "Generate flagged test alert history with custom date ranges",
-                            badge = if (state.testHistoryCount > 0) "${state.testHistoryCount} test" else null,
+                            description = "Generate test alert history with custom date ranges",
+                            badge = if (state.historyCount > 0) "${state.historyCount} entries" else null,
                             testTag = "devtool_history_simulator",
                             onClick = { state.eventSink(DeveloperPortalScreen.Event.OpenHistorySimulator) },
                         ),
@@ -353,9 +353,9 @@ private fun DeveloperPortalContent(
             message =
                 "This deletes:\n" +
                     "• ${state.testAlertCount} test alert(s) marked [TEST]\n" +
-                    "• ${state.testHistoryCount} test history entr${if (state.testHistoryCount == 1) "y" else "ies"}\n" +
+                    "• all ${state.historyCount} history entr${if (state.historyCount == 1) "y" else "ies"}\n" +
                     "• ${state.forecastCacheCount} cached forecast(s)\n\n" +
-                    "Real alerts and real history are not affected.",
+                    "This is an internal debug build, so history is test data. Real user data does not exist here.",
             confirmLabel = "Clean Up",
             onConfirm = {
                 showCleanTestDataDialog = false
@@ -391,7 +391,7 @@ private fun PortalHeaderCard(
             InfoRow(label = "Commit", value = state.gitCommitHash.ifBlank { "—" })
             InfoRow(label = "Build Variant", value = state.buildVariant.ifBlank { "—" })
             InfoRow(label = "Test Alerts", value = state.testAlertCount.toString())
-            InfoRow(label = "Test History", value = state.testHistoryCount.toString())
+            InfoRow(label = "History", value = state.historyCount.toString())
             InfoRow(label = "Forecast Cache", value = state.forecastCacheCount.toString())
 
             Column(
@@ -407,7 +407,7 @@ private fun PortalHeaderCard(
                 OutlinedButton(
                     onClick = onCleanTestDataClick,
                     modifier = Modifier.fillMaxWidth().testTag("clean_test_data"),
-                    enabled = state.testAlertCount > 0 || state.testHistoryCount > 0 || state.forecastCacheCount > 0,
+                    enabled = state.testAlertCount > 0 || state.historyCount > 0 || state.forecastCacheCount > 0,
                 ) {
                     Text("Clean Test Data", color = MaterialTheme.colorScheme.error)
                 }
@@ -492,7 +492,7 @@ fun DeveloperPortalScreenPreview() {
             gitCommitHash = "af06fe9",
             buildVariant = "internal debug",
             testAlertCount = 3,
-            testHistoryCount = 25,
+            historyCount = 25,
             forecastCacheCount = 4,
             eventSink = {},
         )

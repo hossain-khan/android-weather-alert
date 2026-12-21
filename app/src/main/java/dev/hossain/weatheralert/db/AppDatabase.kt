@@ -17,7 +17,7 @@ import dev.hossain.weatheralert.db.converter.Converters
  */
 @Database(
     entities = [City::class, Alert::class, CityForecast::class, AlertHistory::class],
-    version = 10,
+    version = 9,
     exportSchema = true,
     // https://developer.android.com/training/data-storage/room/migrating-db-versions
     // https://github.com/hossain-khan/android-weather-alert/issues/272#issuecomment-2629512823
@@ -29,7 +29,6 @@ import dev.hossain.weatheralert.db.converter.Converters
         AutoMigration(from = 4, to = 5),
         AutoMigration(from = 6, to = 7),
         AutoMigration(from = 7, to = 8),
-        AutoMigration(from = 9, to = 10),
     ],
 )
 @TypeConverters(Converters::class)

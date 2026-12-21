@@ -92,7 +92,6 @@ data class DatabaseStatsUi(
     val cities: Int = 0,
     val alerts: Int = 0,
     val history: Int = 0,
-    val testHistory: Int = 0,
     val forecasts: Int = 0,
     val dbSizeBytes: Long = 0L,
     val dbLastModified: Long = 0L,
@@ -144,7 +143,6 @@ class DatabaseInspectorPresenter
                         cities = repository.getCityCount(),
                         alerts = repository.getAlertCount(),
                         history = repository.getHistoryCount(),
-                        testHistory = repository.getHistoryStats().testCount,
                         forecasts = repository.getForecastCount(),
                         dbSizeBytes = fileInfo.sizeBytes,
                         dbLastModified = fileInfo.lastModified,
@@ -199,10 +197,9 @@ class DatabaseInspectorPresenter
                         scope.launch {
                             runCatching {
                                 repository.getRecentHistory(limit = 20).map { entry ->
-                                    val source = if (entry.isTest) " [TEST]" else ""
                                     "${formatDateShort(entry.triggeredAt)} ${entry.cityName} • " +
                                         "${alertCategoryLabel(entry.alertCategory)} • " +
-                                        "${entry.weatherValue.toInt()}mm / ${entry.thresholdValue.toInt()}mm$source"
+                                        "${entry.weatherValue.toInt()}mm / ${entry.thresholdValue.toInt()}mm"
                                 }
                             }.onSuccess { lines ->
                                 preview =
@@ -377,7 +374,6 @@ private fun StatisticsCard(
             InfoRow(label = "Cities", value = stats.cities.toString())
             InfoRow(label = "Alerts", value = stats.alerts.toString())
             InfoRow(label = "History Entries", value = stats.history.toString())
-            InfoRow(label = "Test History", value = stats.testHistory.toString())
             InfoRow(label = "Cached Forecasts", value = stats.forecasts.toString())
             InfoRow(label = "Database Size", value = formatBytes(stats.dbSizeBytes))
             if (stats.dbLastModified > 0) {
@@ -546,7 +542,6 @@ fun DatabaseInspectorScreenPreview() {
                     cities = 76984,
                     alerts = 3,
                     history = 12,
-                    testHistory = 8,
                     forecasts = 4,
                     dbSizeBytes = 5_242_880,
                     dbLastModified = System.currentTimeMillis(),
