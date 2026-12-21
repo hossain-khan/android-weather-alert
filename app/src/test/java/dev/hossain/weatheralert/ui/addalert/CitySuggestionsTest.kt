@@ -157,6 +157,8 @@ private class RecordingCityDao(
 
     override fun getPopularCities(limit: Int): Flow<List<City>> = notUsed()
 
+    override suspend fun getCityCount(): Int = notUsed()
+
     private fun notUsed(): Nothing = error("Not used by the city suggestion flow")
 
     private fun city(name: String): City =

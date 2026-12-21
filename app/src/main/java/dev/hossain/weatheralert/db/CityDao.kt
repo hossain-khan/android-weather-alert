@@ -62,4 +62,10 @@ interface CityDao {
      */
     @Query("SELECT * FROM cities WHERE population IS NOT NULL ORDER BY population DESC LIMIT :limit")
     fun getPopularCities(limit: Int): Flow<List<City>>
+
+    /**
+     * Efficiently counts all cities in the database without loading rows into memory.
+     */
+    @Query("SELECT COUNT(*) FROM cities")
+    suspend fun getCityCount(): Int
 }

@@ -54,4 +54,18 @@ interface CityForecastDao {
         alertId: Long,
         cityId: Long,
     ): Flow<CityForecast?>
+
+    /**
+     * Counts all cached forecasts across all cities.
+     */
+    @Query("SELECT COUNT(*) FROM city_forecasts")
+    suspend fun getForecastCount(): Int
+
+    /**
+     * Deletes all cached forecasts.
+     *
+     * @return Number of forecast rows deleted
+     */
+    @Query("DELETE FROM city_forecasts")
+    suspend fun deleteAllForecasts(): Int
 }

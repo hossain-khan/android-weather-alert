@@ -59,6 +59,14 @@ import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import kotlinx.parcelize.Parcelize
 
+/**
+ * Developer Portal is only available in internal debug builds.
+ * The prod flavor provides no-op navigation stubs, so gating only on DEBUG would show a
+ * dead button in prodDebug builds.
+ */
+private val isDeveloperPortalAvailable: Boolean
+    get() = BuildConfig.DEBUG && BuildConfig.FLAVOR == "internal"
+
 @Parcelize
 data object AboutAppScreen : Screen {
     data class State(
@@ -128,7 +136,7 @@ class AboutAppPresenter
                     }
 
                     AboutAppScreen.Event.OpenDeveloperPortal -> {
-                        if (BuildConfig.DEBUG) {
+                        if (isDeveloperPortalAvailable) {
                             navigator.navigateToDeveloperPortal()
                         }
                     }
@@ -215,7 +223,7 @@ fun AboutAppScreen(
                     state.eventSink(AboutAppScreen.Event.OpenGitHubProject)
                 }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("View Source") }
 
-                if (BuildConfig.DEBUG) {
+                if (isDeveloperPortalAvailable) {
                     TextButton(
                         onClick = {
                             state.eventSink(AboutAppScreen.Event.OpenDeveloperPortal)

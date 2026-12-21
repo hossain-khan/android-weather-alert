@@ -22,9 +22,11 @@ import dev.zacsweers.metro.SingleIn
  *
  * Exposed to internal tests so production wiring can be exercised directly.
  */
+internal const val APP_DATABASE_NAME = "app.db"
+
 internal fun buildAppDatabase(
     context: Context,
-    databaseName: String = "app.db",
+    databaseName: String = APP_DATABASE_NAME,
 ): AppDatabase =
     Room
         .databaseBuilder(context, AppDatabase::class.java, databaseName)

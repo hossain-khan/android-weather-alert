@@ -146,6 +146,29 @@ class AppDatabaseMigrationTest {
         assertNoForeignKeyViolations(databaseName)
     }
 
+    @Test
+    fun `version 9 history migrates with is_test defaulting to false`() {
+        val databaseName = newDatabaseName("v9")
+        createDatabaseAtVersion(databaseName, version = 9)
+        seedAlert(databaseName)
+        insertAlertHistory(databaseName, historyId = 21, alertId = ALERT_ID)
+
+        val database = buildAppDatabase(context, databaseName)
+        try {
+            runBlocking {
+                val history = database.alertHistoryDao().getAll()
+                assertThat(history).hasSize(1)
+                assertThat(history.single().alertId).isEqualTo(ALERT_ID)
+                assertThat(history.single().cityName).isEqualTo("Toronto")
+                assertThat(history.single().isTest).isFalse()
+            }
+        } finally {
+            database.close()
+        }
+
+        assertNoForeignKeyViolations(databaseName)
+    }
+
     private fun createDatabaseAtVersion(
         databaseName: String,
         version: Int,

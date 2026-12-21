@@ -1,6 +1,6 @@
 package dev.hossain.weatheralert.ui.devtools
 
-import android.content.Context
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,9 +8,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -21,28 +21,27 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.slack.circuit.codegen.annotations.CircuitInject
@@ -53,12 +52,6 @@ import com.slack.circuit.runtime.presenter.Presenter
 import com.slack.circuit.runtime.screen.Screen
 import com.slack.circuitx.effects.LaunchedImpressionEffect
 import dev.hossain.weatheralert.datamodel.WeatherAlertCategory
-import dev.hossain.weatheralert.db.Alert
-import dev.hossain.weatheralert.db.AlertDao
-import dev.hossain.weatheralert.db.AppDatabase
-import dev.hossain.weatheralert.db.City
-import dev.hossain.weatheralert.db.CityDao
-import dev.hossain.weatheralert.db.UserCityAlert
 import dev.hossain.weatheralert.ui.theme.WeatherAlertAppTheme
 import dev.hossain.weatheralert.ui.theme.dimensions
 import dev.hossain.weatheralert.util.Analytics
@@ -66,122 +59,75 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.parcelize.Parcelize
 import timber.log.Timber
 
 /**
  * Developer tool for simulating weather alerts.
  *
- * This screen allows developers to create test weather alerts quickly without
- * configuring them manually in the main app. All test data is marked with [TEST]
- * prefix for easy identification and cleanup.
- *
- * Features:
- * - Quick preset alerts (Snow, Rain, Multiple cities)
- * - Custom alert creation with specific parameters
- * - Delete all test alerts at once
- * - Test data marked with [TEST] prefix
+ * Allows developers to create test weather alerts quickly without configuring them manually.
+ * All test data is marked with the `[TEST]` prefix by [DevToolsRepository] for easy cleanup.
  */
 @Parcelize
 data object AlertSimulatorScreen : Screen {
-    /**
-     * UI state for the Alert Simulator screen.
-     *
-     * @property alertDao DAO for alert operations
-     * @property cityDao DAO for city lookups
-     * @property eventSink Callback for handling user events
-     */
     data class State(
-        val alertDao: AlertDao,
-        val cityDao: CityDao,
+        val testAlerts: List<TestAlertItem> = emptyList(),
+        val citySuggestions: List<CityOption> = emptyList(),
+        val popularCities: List<CityOption> = emptyList(),
+        val isLoading: Boolean = false,
+        val message: String? = null,
+        val messageId: Long = 0L,
         val eventSink: (Event) -> Unit,
     ) : CircuitUiState
 
-    /**
-     * Events that can be triggered from the Alert Simulator.
-     */
     sealed interface Event : CircuitUiEvent {
         data object GoBack : Event
+
+        data class CreatePreset(
+            val preset: AlertPreset,
+        ) : Event
+
+        data class CreateCustomAlert(
+            val cityId: Long,
+            val category: WeatherAlertCategory,
+            val thresholdText: String,
+            val notes: String,
+        ) : Event
+
+        data class DeleteAlert(
+            val alertId: Long,
+        ) : Event
+
+        data object DeleteAllTestAlerts : Event
+
+        data class CityQueryChanged(
+            val query: String,
+        ) : Event
+
+        data object Refresh : Event
     }
 }
 
-@AssistedInject
-class AlertSimulatorPresenter
-    constructor(
-        @Assisted private val navigator: Navigator,
-        private val analytics: Analytics,
-        private val alertDao: AlertDao,
-        private val cityDao: CityDao,
-    ) : Presenter<AlertSimulatorScreen.State> {
-        @Composable
-        override fun present(): AlertSimulatorScreen.State {
-            LaunchedImpressionEffect {
-                analytics.logScreenView(AlertSimulatorScreen::class)
-                Timber.tag("DevPortal").d("Alert Simulator opened")
-            }
+/**
+ * Lightweight display model for a test alert row.
+ */
+data class TestAlertItem(
+    val id: Long,
+    val cityName: String,
+    val category: WeatherAlertCategory,
+    val threshold: Float,
+    val notes: String,
+)
 
-            return AlertSimulatorScreen.State(
-                alertDao = alertDao,
-                cityDao = cityDao,
-            ) { event ->
-                when (event) {
-                    AlertSimulatorScreen.Event.GoBack -> {
-                        navigator.pop()
-                    }
-                }
-            }
-        }
-
-        @CircuitInject(AlertSimulatorScreen::class, AppScope::class)
-        @AssistedFactory
-        fun interface Factory {
-            fun create(navigator: Navigator): AlertSimulatorPresenter
-        }
-    }
-
-@OptIn(ExperimentalMaterial3Api::class)
-@CircuitInject(AlertSimulatorScreen::class, AppScope::class)
-@Composable
-fun AlertSimulatorScreen(
-    state: AlertSimulatorScreen.State,
-    modifier: Modifier = Modifier,
-) {
-    val snackbarHostState = remember { SnackbarHostState() }
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("📍 Alert Simulator") },
-                navigationIcon = {
-                    IconButton(onClick = {
-                        state.eventSink(AlertSimulatorScreen.Event.GoBack)
-                    }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Go back",
-                        )
-                    }
-                },
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-    ) { contentPaddingValues ->
-        AlertSimulatorContent(
-            alertDao = state.alertDao,
-            cityDao = state.cityDao,
-            snackbarHostState = snackbarHostState,
-            modifier =
-                modifier
-                    .padding(contentPaddingValues)
-                    .padding(horizontal = MaterialTheme.dimensions.horizontalScreenPadding),
-        )
-    }
-}
+/**
+ * Lightweight display model for a city suggestion/chip.
+ */
+data class CityOption(
+    val id: Long,
+    val name: String,
+    val region: String,
+)
 
 data class AlertPreset(
     val name: String,
@@ -191,7 +137,7 @@ data class AlertPreset(
     val notes: String,
 )
 
-private val alertPresets =
+internal val alertPresets =
     listOf(
         AlertPreset(
             name = "Toronto Snow - Low",
@@ -223,26 +169,228 @@ private val alertPresets =
         ),
     )
 
-@Composable
-private fun AlertSimulatorContent(
-    alertDao: AlertDao,
-    cityDao: CityDao,
-    snackbarHostState: SnackbarHostState,
-    modifier: Modifier = Modifier,
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+@AssistedInject
+class AlertSimulatorPresenter
+    constructor(
+        @Assisted private val navigator: Navigator,
+        private val analytics: Analytics,
+        private val repository: DevToolsRepository,
+    ) : Presenter<AlertSimulatorScreen.State> {
+        @Composable
+        override fun present(): AlertSimulatorScreen.State {
+            val scope = rememberCoroutineScope()
 
-    // Observe test alerts
-    var testAlerts by remember { mutableStateOf<List<UserCityAlert>>(emptyList()) }
-    var refreshTrigger by remember { mutableStateOf(0) }
+            var testAlerts by remember { mutableStateOf<List<TestAlertItem>>(emptyList()) }
+            var popularCities by remember { mutableStateOf<List<CityOption>>(emptyList()) }
+            var citySuggestions by remember { mutableStateOf<List<CityOption>>(emptyList()) }
+            var cityQuery by remember { mutableStateOf("") }
+            var isLoading by remember { mutableStateOf(false) }
+            var message by remember { mutableStateOf<String?>(null) }
+            var messageId by remember { mutableLongStateOf(0L) }
+            var refreshTrigger by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(refreshTrigger) {
-        withContext(Dispatchers.IO) {
-            val allAlerts = alertDao.getAllAlertsWithCities()
-            testAlerts = allAlerts.filter { it.alert.notes.startsWith("[TEST]") }
+            fun postMessage(text: String) {
+                message = text
+                messageId++
+            }
+
+            LaunchedImpressionEffect {
+                analytics.logScreenView(AlertSimulatorScreen::class)
+                Timber.tag("DevPortal").d("Alert Simulator opened")
+            }
+
+            LaunchedEffect(refreshTrigger) {
+                isLoading = true
+                runCatching {
+                    testAlerts =
+                        repository.getTestAlerts().map { userCityAlert ->
+                            TestAlertItem(
+                                id = userCityAlert.alert.id,
+                                cityName = userCityAlert.city.cityName,
+                                category = userCityAlert.alert.alertCategory,
+                                threshold = userCityAlert.alert.threshold,
+                                notes = userCityAlert.alert.notes,
+                            )
+                        }
+                    if (popularCities.isEmpty()) {
+                        popularCities =
+                            repository.getPopularCities(limit = 10).map { city ->
+                                CityOption(
+                                    id = city.id,
+                                    name = city.cityName,
+                                    region = city.provStateName ?: city.country,
+                                )
+                            }
+                    }
+                }.onFailure {
+                    Timber.tag("DevPortal").e(it, "Failed to load alert simulator data")
+                    postMessage("Failed to load test alerts: ${it.message}")
+                }
+                isLoading = false
+            }
+
+            LaunchedEffect(cityQuery) {
+                val query = cityQuery.trim()
+                if (query.isEmpty()) {
+                    citySuggestions = emptyList()
+                } else {
+                    citySuggestions =
+                        runCatching { repository.searchCitiesStartingWith(query, limit = 20) }
+                            .getOrElse { emptyList() }
+                            .map { city ->
+                                CityOption(
+                                    id = city.id,
+                                    name = city.cityName,
+                                    region = city.provStateName ?: city.country,
+                                )
+                            }
+                }
+            }
+
+            return AlertSimulatorScreen.State(
+                testAlerts = testAlerts,
+                citySuggestions = citySuggestions,
+                popularCities = popularCities,
+                isLoading = isLoading,
+                message = message,
+                messageId = messageId,
+            ) { event ->
+                when (event) {
+                    AlertSimulatorScreen.Event.GoBack -> {
+                        navigator.pop()
+                    }
+
+                    is AlertSimulatorScreen.Event.CreatePreset -> {
+                        val preset = event.preset
+                        scope.launch {
+                            runCatching {
+                                val city =
+                                    repository.findCityByNameStartingWith(preset.cityName)
+                                        ?: error("City '${preset.cityName}' was not found in the city database")
+                                repository.createTestAlert(
+                                    cityId = city.id,
+                                    category = preset.category,
+                                    threshold = preset.threshold,
+                                    notes = preset.notes,
+                                )
+                            }.onSuccess { alertId ->
+                                Timber.tag("DevPortal").d("Created preset alert '${preset.name}': ID=$alertId")
+                                postMessage("${preset.name} created (ID $alertId)")
+                                refreshTrigger++
+                            }.onFailure { error ->
+                                Timber.tag("DevPortal").e(error, "Failed to create preset alert '${preset.name}'")
+                                postMessage("Failed to create ${preset.name}: ${error.message}")
+                            }
+                        }
+                    }
+
+                    is AlertSimulatorScreen.Event.CreateCustomAlert -> {
+                        scope.launch {
+                            val threshold = event.thresholdText.trim().toFloatOrNull()
+                            when {
+                                event.cityId <= 0L -> {
+                                    postMessage("Please select a city")
+                                }
+
+                                threshold == null || threshold <= 0f -> {
+                                    postMessage("Please enter a threshold greater than 0")
+                                }
+
+                                else -> {
+                                    runCatching {
+                                        repository.createTestAlert(
+                                            cityId = event.cityId,
+                                            category = event.category,
+                                            threshold = threshold,
+                                            notes = event.notes.trim().ifEmpty { "Custom test alert" },
+                                        )
+                                    }.onSuccess { alertId ->
+                                        Timber
+                                            .tag("DevPortal")
+                                            .d("Created custom alert: ID=$alertId, cityId=${event.cityId}, category=${event.category}")
+                                        postMessage("Alert created (ID $alertId)")
+                                        refreshTrigger++
+                                    }.onFailure { error ->
+                                        Timber.tag("DevPortal").e(error, "Failed to create custom alert")
+                                        postMessage("Failed to create alert: ${error.message}")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    is AlertSimulatorScreen.Event.DeleteAlert -> {
+                        scope.launch {
+                            runCatching { repository.deleteTestAlert(event.alertId) }
+                                .onSuccess {
+                                    postMessage("Deleted alert ID ${event.alertId}")
+                                    refreshTrigger++
+                                }.onFailure { error ->
+                                    postMessage("Failed to delete alert: ${error.message}")
+                                }
+                        }
+                    }
+
+                    AlertSimulatorScreen.Event.DeleteAllTestAlerts -> {
+                        scope.launch {
+                            runCatching { repository.deleteAllTestAlerts() }
+                                .onSuccess { count ->
+                                    Timber.tag("DevPortal").d("Deleted $count test alerts")
+                                    postMessage("Deleted $count test alert(s)")
+                                    refreshTrigger++
+                                }.onFailure { error ->
+                                    postMessage("Failed to delete test alerts: ${error.message}")
+                                }
+                        }
+                    }
+
+                    is AlertSimulatorScreen.Event.CityQueryChanged -> {
+                        cityQuery = event.query
+                    }
+
+                    AlertSimulatorScreen.Event.Refresh -> {
+                        refreshTrigger++
+                    }
+                }
+            }
+        }
+
+        @CircuitInject(AlertSimulatorScreen::class, AppScope::class)
+        @AssistedFactory
+        fun interface Factory {
+            fun create(navigator: Navigator): AlertSimulatorPresenter
         }
     }
+
+@CircuitInject(AlertSimulatorScreen::class, AppScope::class)
+@Composable
+fun AlertSimulatorScreen(
+    state: AlertSimulatorScreen.State,
+    modifier: Modifier = Modifier,
+) {
+    DevToolsScaffold(
+        title = "Alert Simulator",
+        message = state.message,
+        messageId = state.messageId,
+        onBack = { state.eventSink(AlertSimulatorScreen.Event.GoBack) },
+        modifier = modifier,
+    ) { contentPaddingValues ->
+        AlertSimulatorContent(
+            state = state,
+            modifier =
+                Modifier
+                    .padding(contentPaddingValues)
+                    .padding(horizontal = MaterialTheme.dimensions.horizontalScreenPadding),
+        )
+    }
+}
+
+@Composable
+private fun AlertSimulatorContent(
+    state: AlertSimulatorScreen.State,
+    modifier: Modifier = Modifier,
+) {
+    var showDeleteAllDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier =
@@ -251,43 +399,47 @@ private fun AlertSimulatorContent(
                 .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Quick Presets Section
+        if (state.isLoading) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+
         QuickPresetsCard(
-            alertDao = alertDao,
-            cityDao = cityDao,
-            snackbarHostState = snackbarHostState,
-            onAlertCreated = { refreshTrigger++ },
+            onPresetClick = { preset ->
+                state.eventSink(AlertSimulatorScreen.Event.CreatePreset(preset))
+            },
         )
 
-        // Custom Alert Builder Section
         CustomAlertBuilderCard(
-            alertDao = alertDao,
-            cityDao = cityDao,
-            snackbarHostState = snackbarHostState,
-            onAlertCreated = { refreshTrigger++ },
+            state = state,
+            onResetForm = { state.eventSink(AlertSimulatorScreen.Event.CityQueryChanged("")) },
         )
 
-        // Existing Test Alerts Section
         ExistingTestAlertsCard(
-            testAlerts = testAlerts,
-            alertDao = alertDao,
-            snackbarHostState = snackbarHostState,
-            onAlertDeleted = { refreshTrigger++ },
+            testAlerts = state.testAlerts,
+            onDeleteClick = { alert -> state.eventSink(AlertSimulatorScreen.Event.DeleteAlert(alert.id)) },
+            onDeleteAllClick = { showDeleteAllDialog = true },
+        )
+    }
+
+    if (showDeleteAllDialog) {
+        ConfirmActionDialog(
+            title = "Delete all test alerts?",
+            message = "This will delete ${state.testAlerts.size} test alert(s) marked with [TEST]. Real alerts are not affected.",
+            confirmLabel = "Delete All",
+            onConfirm = {
+                showDeleteAllDialog = false
+                state.eventSink(AlertSimulatorScreen.Event.DeleteAllTestAlerts)
+            },
+            onDismiss = { showDeleteAllDialog = false },
         )
     }
 }
 
 @Composable
 private fun QuickPresetsCard(
-    alertDao: AlertDao,
-    cityDao: CityDao,
-    snackbarHostState: SnackbarHostState,
-    onAlertCreated: () -> Unit,
+    onPresetClick: (AlertPreset) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-
     Card(
         modifier = modifier.fillMaxWidth(),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
@@ -301,7 +453,6 @@ private fun QuickPresetsCard(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
-
             Text(
                 text = "Tap a preset to create a test alert instantly",
                 style = MaterialTheme.typography.bodySmall,
@@ -310,27 +461,7 @@ private fun QuickPresetsCard(
 
             alertPresets.forEach { preset ->
                 ElevatedCard(
-                    onClick = {
-                        scope.launch {
-                            val alertId =
-                                createAlertFromPreset(
-                                    context = context,
-                                    preset = preset,
-                                    alertDao = alertDao,
-                                    cityDao = cityDao,
-                                )
-                            if (alertId > 0) {
-                                snackbarHostState.showSnackbar(
-                                    "${preset.name} created! Alert ID: $alertId",
-                                )
-                                onAlertCreated()
-                            } else {
-                                snackbarHostState.showSnackbar(
-                                    "Failed to create ${preset.name} - city not found",
-                                )
-                            }
-                        }
-                    },
+                    onClick = { onPresetClick(preset) },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -345,20 +476,11 @@ private fun QuickPresetsCard(
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                text =
-                                    "${preset.cityName} • ${preset.category.name} • ${preset.threshold}mm",
+                                text = "${preset.cityName} • ${alertCategoryLabel(preset.category)} • ${preset.threshold}mm",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Text(
-                            text =
-                                when (preset.category) {
-                                    WeatherAlertCategory.SNOW_FALL -> "❄️"
-                                    WeatherAlertCategory.RAIN_FALL -> "🌧️"
-                                },
-                            style = MaterialTheme.typography.headlineMedium,
-                        )
                     }
                 }
             }
@@ -369,30 +491,20 @@ private fun QuickPresetsCard(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CustomAlertBuilderCard(
-    alertDao: AlertDao,
-    cityDao: CityDao,
-    snackbarHostState: SnackbarHostState,
-    onAlertCreated: () -> Unit,
+    state: AlertSimulatorScreen.State,
+    onResetForm: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-
-    // Form state
-    var selectedCity by remember { mutableStateOf<City?>(null) }
+    var selectedCity by remember { mutableStateOf<CityOption?>(null) }
+    var citySearchQuery by remember { mutableStateOf("") }
+    var cityExpanded by remember { mutableStateOf(false) }
     var alertCategory by remember { mutableStateOf(WeatherAlertCategory.SNOW_FALL) }
     var threshold by remember { mutableStateOf("10.0") }
     var notes by remember { mutableStateOf("[TEST] ") }
 
-    // City search
-    var citySearchQuery by remember { mutableStateOf("") }
-    var cityExpanded by remember { mutableStateOf(false) }
-    val searchedCities by
-        if (citySearchQuery.isNotEmpty()) {
-            cityDao.searchCitiesByNameStartingWith(citySearchQuery, limit = 20).collectAsState(initial = emptyList())
-        } else {
-            remember { flowOf(emptyList<City>()) }.collectAsState(initial = emptyList())
-        }
+    val thresholdValue = threshold.trim().toFloatOrNull()
+    val isThresholdInvalid = threshold.isNotBlank() && (thresholdValue == null || thresholdValue <= 0f)
+    val canCreate = selectedCity != null && thresholdValue != null && thresholdValue > 0f
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -408,22 +520,49 @@ private fun CustomAlertBuilderCard(
                 fontWeight = FontWeight.Bold,
             )
 
-            // City Selector
+            if (state.popularCities.isNotEmpty()) {
+                Text(
+                    text = "Popular cities",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    state.popularCities.forEach { city ->
+                        FilterChip(
+                            selected = selectedCity?.id == city.id,
+                            onClick = {
+                                selectedCity = city
+                                citySearchQuery = ""
+                                cityExpanded = false
+                                onResetForm()
+                            },
+                            label = { Text(city.name) },
+                        )
+                    }
+                }
+            }
+
             ExposedDropdownMenuBox(
-                expanded = cityExpanded && searchedCities.isNotEmpty(),
+                expanded = cityExpanded && state.citySuggestions.isNotEmpty(),
                 onExpandedChange = { cityExpanded = it },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 OutlinedTextField(
-                    value = selectedCity?.cityName ?: citySearchQuery,
-                    onValueChange = {
-                        citySearchQuery = it
+                    value = selectedCity?.let { "${it.name}, ${it.region}" } ?: citySearchQuery,
+                    onValueChange = { query ->
+                        citySearchQuery = query
                         selectedCity = null
                         cityExpanded = true
+                        state.eventSink(AlertSimulatorScreen.Event.CityQueryChanged(query))
                     },
                     label = { Text("City") },
                     placeholder = { Text("Start typing city name...") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = cityExpanded) },
+                    trailingIcon = {
+                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = cityExpanded && state.citySuggestions.isNotEmpty())
+                    },
                     modifier =
                         Modifier
                             .fillMaxWidth()
@@ -432,98 +571,70 @@ private fun CustomAlertBuilderCard(
                 )
 
                 ExposedDropdownMenu(
-                    expanded = cityExpanded && searchedCities.isNotEmpty(),
+                    expanded = cityExpanded && state.citySuggestions.isNotEmpty(),
                     onDismissRequest = { cityExpanded = false },
                 ) {
-                    searchedCities.forEach { city ->
+                    state.citySuggestions.forEach { city ->
                         DropdownMenuItem(
-                            text = {
-                                Text("${city.cityName}, ${city.provStateName ?: city.country}")
-                            },
+                            text = { Text("${city.name}, ${city.region}") },
                             onClick = {
                                 selectedCity = city
-                                citySearchQuery = city.cityName
+                                citySearchQuery = ""
                                 cityExpanded = false
+                                state.eventSink(AlertSimulatorScreen.Event.CityQueryChanged(""))
                             },
                         )
                     }
                 }
             }
 
-            // Alert Category Dropdown
             AlertCategoryDropdown(
                 selectedCategory = alertCategory,
                 onCategorySelected = { alertCategory = it },
             )
 
-            // Threshold Input
             OutlinedTextField(
                 value = threshold,
                 onValueChange = { threshold = it },
                 label = { Text("Threshold (mm)") },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
+                isError = isThresholdInvalid,
+                supportingText = {
+                    if (isThresholdInvalid) {
+                        Text("Enter a number greater than 0")
+                    }
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             )
 
-            // Notes Input
             OutlinedTextField(
                 value = notes,
                 onValueChange = { notes = it },
                 label = { Text("Notes") },
-                placeholder = { Text("Add [TEST] prefix for easy identification") },
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 2,
                 maxLines = 4,
+                supportingText = { Text("Saved with a [TEST] prefix so it can be cleaned up safely") },
             )
 
-            // Create Button
             Button(
                 onClick = {
-                    scope.launch {
-                        val city = selectedCity
-                        val thresholdValue = threshold.toFloatOrNull()
-
-                        when {
-                            city == null -> {
-                                snackbarHostState.showSnackbar("Please select a city")
-                            }
-
-                            thresholdValue == null || thresholdValue <= 0 -> {
-                                snackbarHostState.showSnackbar("Please enter a valid threshold > 0")
-                            }
-
-                            else -> {
-                                val alertId =
-                                    withContext(Dispatchers.IO) {
-                                        val alert =
-                                            Alert(
-                                                cityId = city.id,
-                                                alertCategory = alertCategory,
-                                                threshold = thresholdValue,
-                                                notes = notes,
-                                            )
-                                        alertDao.insertAlert(alert)
-                                    }
-                                Timber
-                                    .tag("DevPortal")
-                                    .d(
-                                        "Created custom alert: ID=$alertId, city=${city.cityName}, " +
-                                            "category=$alertCategory, threshold=$thresholdValue",
-                                    )
-                                snackbarHostState.showSnackbar(
-                                    "Alert created! ID: $alertId for ${city.cityName}",
-                                )
-                                onAlertCreated()
-
-                                // Reset form
-                                selectedCity = null
-                                citySearchQuery = ""
-                                threshold = "10.0"
-                                notes = "[TEST] "
-                            }
-                        }
-                    }
+                    val city = selectedCity ?: return@Button
+                    state.eventSink(
+                        AlertSimulatorScreen.Event.CreateCustomAlert(
+                            cityId = city.id,
+                            category = alertCategory,
+                            thresholdText = threshold,
+                            notes = notes,
+                        ),
+                    )
+                    selectedCity = null
+                    citySearchQuery = ""
+                    threshold = "10.0"
+                    notes = "[TEST] "
                 },
+                enabled = canCreate,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("Create Alert")
@@ -534,14 +645,11 @@ private fun CustomAlertBuilderCard(
 
 @Composable
 private fun ExistingTestAlertsCard(
-    testAlerts: List<UserCityAlert>,
-    alertDao: AlertDao,
-    snackbarHostState: SnackbarHostState,
-    onAlertDeleted: () -> Unit,
+    testAlerts: List<TestAlertItem>,
+    onDeleteClick: (TestAlertItem) -> Unit,
+    onDeleteAllClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scope = rememberCoroutineScope()
-
     Card(
         modifier = modifier.fillMaxWidth(),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
@@ -562,21 +670,7 @@ private fun ExistingTestAlertsCard(
                 )
 
                 if (testAlerts.isNotEmpty()) {
-                    OutlinedButton(
-                        onClick = {
-                            scope.launch {
-                                val count = testAlerts.size
-                                withContext(Dispatchers.IO) {
-                                    testAlerts.forEach { alertDao.deleteAlert(it.alert) }
-                                }
-                                Timber.tag("DevPortal").d("Deleted $count test alerts")
-                                snackbarHostState.showSnackbar(
-                                    "Deleted $count test alerts",
-                                )
-                                onAlertDeleted()
-                            }
-                        },
-                    ) {
+                    OutlinedButton(onClick = onDeleteAllClick) {
                         Text("Delete All", style = MaterialTheme.typography.labelSmall)
                     }
                 }
@@ -584,15 +678,13 @@ private fun ExistingTestAlertsCard(
 
             if (testAlerts.isEmpty()) {
                 Text(
-                    text = "No test alerts yet. Create one using presets or custom builder above.",
+                    text = "No test alerts yet. Create one using presets or the custom builder above.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
-                testAlerts.forEach { userCityAlert ->
-                    ElevatedCard(
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
+                testAlerts.forEach { alert ->
+                    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.padding(12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -600,18 +692,18 @@ private fun ExistingTestAlertsCard(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "${userCityAlert.city.cityName} - ${userCityAlert.alert.alertCategory.name}",
+                                    text = "${alert.cityName} - ${alert.category.name}",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 Text(
-                                    text = "ID: ${userCityAlert.alert.id} • Threshold: ${userCityAlert.alert.threshold}mm",
+                                    text = "ID: ${alert.id} • Threshold: ${alert.threshold}mm",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                                if (userCityAlert.alert.notes.isNotEmpty()) {
+                                if (alert.notes.isNotEmpty()) {
                                     Text(
-                                        text = userCityAlert.alert.notes,
+                                        text = alert.notes,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2,
@@ -619,25 +711,10 @@ private fun ExistingTestAlertsCard(
                                 }
                             }
 
-                            IconButton(
-                                onClick = {
-                                    scope.launch {
-                                        val alertId = userCityAlert.alert.id
-                                        val cityName = userCityAlert.city.cityName
-                                        withContext(Dispatchers.IO) {
-                                            alertDao.deleteAlert(userCityAlert.alert)
-                                        }
-                                        Timber.tag("DevPortal").d("Deleted individual alert: ID=$alertId, city=$cityName")
-                                        snackbarHostState.showSnackbar(
-                                            "Deleted alert ID: $alertId",
-                                        )
-                                        onAlertDeleted()
-                                    }
-                                },
-                            ) {
+                            IconButton(onClick = { onDeleteClick(alert) }) {
                                 Icon(
                                     imageVector = Icons.Default.Delete,
-                                    contentDescription = "Delete alert",
+                                    contentDescription = "Delete test alert ${alert.id}",
                                     tint = MaterialTheme.colorScheme.error,
                                 )
                             }
@@ -649,91 +726,35 @@ private fun ExistingTestAlertsCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@Preview(showBackground = true, name = "Light Mode")
+@Preview(
+    showBackground = true,
+    uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES,
+    name = "Dark Mode",
+)
 @Composable
-private fun AlertCategoryDropdown(
-    selectedCategory: WeatherAlertCategory,
-    onCategorySelected: (WeatherAlertCategory) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var expanded by remember { mutableStateOf(false) }
-
-    ExposedDropdownMenuBox(
-        expanded = expanded,
-        onExpandedChange = { expanded = it },
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        OutlinedTextField(
-            value =
-                when (selectedCategory) {
-                    WeatherAlertCategory.SNOW_FALL -> "❄️ Snow Fall"
-                    WeatherAlertCategory.RAIN_FALL -> "🌧️ Rain Fall"
-                },
-            onValueChange = {},
-            readOnly = true,
-            label = { Text("Alert Category") },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+fun AlertSimulatorScreenPreview() {
+    val sampleState =
+        AlertSimulatorScreen.State(
+            testAlerts =
+                listOf(
+                    TestAlertItem(
+                        id = 1,
+                        cityName = "Toronto",
+                        category = WeatherAlertCategory.SNOW_FALL,
+                        threshold = 5f,
+                        notes = "[TEST] Preview alert",
+                    ),
+                ),
+            popularCities =
+                listOf(
+                    CityOption(1, "Toronto", "Ontario"),
+                    CityOption(2, "New York", "New York"),
+                    CityOption(3, "Chicago", "Illinois"),
+                ),
+            eventSink = {},
         )
-
-        ExposedDropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-        ) {
-            DropdownMenuItem(
-                text = { Text("❄️ Snow Fall") },
-                onClick = {
-                    onCategorySelected(WeatherAlertCategory.SNOW_FALL)
-                    expanded = false
-                },
-            )
-            DropdownMenuItem(
-                text = { Text("🌧️ Rain Fall") },
-                onClick = {
-                    onCategorySelected(WeatherAlertCategory.RAIN_FALL)
-                    expanded = false
-                },
-            )
-        }
+    WeatherAlertAppTheme {
+        AlertSimulatorScreen(state = sampleState)
     }
 }
-
-private suspend fun createAlertFromPreset(
-    context: Context,
-    preset: AlertPreset,
-    alertDao: AlertDao,
-    cityDao: CityDao,
-): Long =
-    withContext(Dispatchers.IO) {
-        // Find city by name
-        val cities = cityDao.searchCitiesByNameStartingWith(preset.cityName, limit = 1)
-        var cityList: List<City> = emptyList()
-        cities.collect { cityList = it }
-
-        val city = cityList.firstOrNull()
-
-        if (city != null) {
-            val alert =
-                Alert(
-                    cityId = city.id,
-                    alertCategory = preset.category,
-                    threshold = preset.threshold,
-                    notes = preset.notes,
-                )
-            val alertId = alertDao.insertAlert(alert)
-            Timber
-                .tag("DevPortal")
-                .d(
-                    "Created preset alert: ${preset.name}, ID=$alertId, city=${city.cityName}",
-                )
-            alertId
-        } else {
-            Timber
-                .tag("DevPortal")
-                .e("City not found for preset: ${preset.cityName}")
-            -1L
-        }
-    }
