@@ -195,7 +195,7 @@ kover {
         variant("prodDebug") {
             verify {
                 rule {
-                    minBound(65)
+                    minBound(70)
                 }
             }
         }

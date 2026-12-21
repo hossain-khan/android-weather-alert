@@ -98,7 +98,7 @@ kover {
         verify {
             rule {
                 // Minimum line coverage for the aggregate report (same as app module)
-                minBound(65)
+                minBound(70)
             }
         }
     }
