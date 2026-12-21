@@ -48,6 +48,18 @@ interface WeatherRepository {
     ): ApiResult<AppForecastData, Unit>
 
     /**
+     * Fetches the daily weather forecast directly from the specified [weatherForecastService]
+     * without reading from or writing to the local alert forecast cache.
+     *
+     * Intended for on-demand side-by-side comparison across providers.
+     */
+    suspend fun getForecastForService(
+        weatherForecastService: WeatherForecastService,
+        latitude: Double,
+        longitude: Double,
+    ): ApiResult<AppForecastData, Unit> = throw UnsupportedOperationException("getForecastForService is not implemented")
+
+    /**
      * Validates the given API key by sending a basic API request for given [weatherForecastService].
      */
     suspend fun isValidApiKey(
@@ -217,6 +229,24 @@ class WeatherRepositoryImpl
             }
         }
 
+        override suspend fun getForecastForService(
+            weatherForecastService: WeatherForecastService,
+            latitude: Double,
+            longitude: Double,
+        ): ApiResult<AppForecastData, Unit> {
+            Timber.d(
+                "Fetching non-cached forecast for comparison from %s at (%s, %s)",
+                weatherForecastService,
+                latitude,
+                longitude,
+            )
+            return fetchForecastFromNetwork(
+                weatherForecastService = weatherForecastService,
+                latitude = latitude,
+                longitude = longitude,
+            )
+        }
+
         private suspend fun loadForecastFromNetwork(
             weatherForecastService: WeatherForecastService?,
             latitude: Double,
@@ -225,55 +255,44 @@ class WeatherRepositoryImpl
             cityId: Long,
         ): ApiResult<AppForecastData, Unit> {
             val selectedForecastService = weatherForecastService ?: activeWeatherService.selectedService()
-            return when (selectedForecastService) {
-                WeatherForecastService.OPEN_WEATHER_MAP -> {
-                    loadForecastUseOpenWeather(
-                        weatherForecastService = selectedForecastService,
-                        latitude = latitude,
-                        longitude = longitude,
-                        alertId = alertId,
-                        cityId = cityId,
-                    )
-                }
-
-                WeatherForecastService.TOMORROW_IO -> {
-                    loadForecastUseTomorrowIo(
-                        weatherForecastService = selectedForecastService,
-                        latitude = latitude,
-                        longitude = longitude,
-                        alertId = alertId,
-                        cityId = cityId,
-                    )
-                }
-
-                WeatherForecastService.OPEN_METEO -> {
-                    loadForecastUseOpenMeteo(
-                        weatherForecastService = selectedForecastService,
-                        latitude = latitude,
-                        longitude = longitude,
-                        alertId = alertId,
-                        cityId = cityId,
-                    )
-                }
-
-                WeatherForecastService.WEATHER_API -> {
-                    loadForecastUseWeatherApi(
-                        weatherForecastService = selectedForecastService,
-                        latitude = latitude,
-                        longitude = longitude,
-                        alertId = alertId,
-                        cityId = cityId,
-                    )
-                }
+            val result =
+                fetchForecastFromNetwork(
+                    weatherForecastService = selectedForecastService,
+                    latitude = latitude,
+                    longitude = longitude,
+                )
+            if (result is ApiResult.Success) {
+                cacheCityForecastData(alertId, cityId, selectedForecastService, result.value)
             }
+            return result
         }
 
-        private suspend fun WeatherRepositoryImpl.loadForecastUseOpenWeather(
+        private suspend fun fetchForecastFromNetwork(
             weatherForecastService: WeatherForecastService,
             latitude: Double,
             longitude: Double,
-            alertId: Long,
-            cityId: Long,
+        ): ApiResult<AppForecastData, Unit> =
+            when (weatherForecastService) {
+                WeatherForecastService.OPEN_WEATHER_MAP -> {
+                    fetchForecastUseOpenWeather(latitude = latitude, longitude = longitude)
+                }
+
+                WeatherForecastService.TOMORROW_IO -> {
+                    fetchForecastUseTomorrowIo(latitude = latitude, longitude = longitude)
+                }
+
+                WeatherForecastService.OPEN_METEO -> {
+                    fetchForecastUseOpenMeteo(latitude = latitude, longitude = longitude)
+                }
+
+                WeatherForecastService.WEATHER_API -> {
+                    fetchForecastUseWeatherApi(latitude = latitude, longitude = longitude)
+                }
+            }
+
+        private suspend fun fetchForecastUseOpenWeather(
+            latitude: Double,
+            longitude: Double,
         ): ApiResult<AppForecastData, Unit> {
             val apiResult =
                 openWeatherService.getDailyForecast(
@@ -286,7 +305,6 @@ class WeatherRepositoryImpl
                     val convertToForecastData =
                         (apiResult.value as WeatherApiServiceResponse)
                             .convertToForecastData(clockProvider.getClock())
-                    cacheCityForecastData(alertId, cityId, weatherForecastService, convertToForecastData)
                     ApiResult.success(convertToForecastData)
                 }
 
@@ -297,12 +315,9 @@ class WeatherRepositoryImpl
             }
         }
 
-        private suspend fun WeatherRepositoryImpl.loadForecastUseTomorrowIo(
-            weatherForecastService: WeatherForecastService,
+        private suspend fun fetchForecastUseTomorrowIo(
             latitude: Double,
             longitude: Double,
-            alertId: Long,
-            cityId: Long,
         ): ApiResult<AppForecastData, Unit> {
             val apiResult =
                 tomorrowIoService.getWeatherForecast(
@@ -314,7 +329,6 @@ class WeatherRepositoryImpl
                     val convertToForecastData =
                         (apiResult.value as WeatherApiServiceResponse)
                             .convertToForecastData(clockProvider.getClock())
-                    cacheCityForecastData(alertId, cityId, weatherForecastService, convertToForecastData)
                     ApiResult.success(convertToForecastData)
                 }
 
@@ -325,12 +339,9 @@ class WeatherRepositoryImpl
             }
         }
 
-        private suspend fun WeatherRepositoryImpl.loadForecastUseOpenMeteo(
-            weatherForecastService: WeatherForecastService,
+        private suspend fun fetchForecastUseOpenMeteo(
             latitude: Double,
             longitude: Double,
-            alertId: Long,
-            cityId: Long,
         ): ApiResult<AppForecastData, Unit> =
             try {
                 val response: OpenMeteoForecastResponse =
@@ -339,7 +350,6 @@ class WeatherRepositoryImpl
                         longitude = longitude.toFloat(),
                         clock = clockProvider.getClock(),
                     )
-                cacheCityForecastData(alertId, cityId, weatherForecastService, response.appForecastData)
                 ApiResult.success(response.appForecastData)
             } catch (error: CancellationException) {
                 // runCatching would swallow cancellation and report a failure instead.
@@ -349,12 +359,9 @@ class WeatherRepositoryImpl
                 ApiResult.unknownFailure(error)
             }
 
-        private suspend fun WeatherRepositoryImpl.loadForecastUseWeatherApi(
-            weatherForecastService: WeatherForecastService,
+        private suspend fun fetchForecastUseWeatherApi(
             latitude: Double,
             longitude: Double,
-            alertId: Long,
-            cityId: Long,
         ): ApiResult<AppForecastData, Unit> {
             val apiResult =
                 weatherApiService.getForecastWeather(
@@ -366,7 +373,6 @@ class WeatherRepositoryImpl
                     val convertToForecastData =
                         (apiResult.value as WeatherApiServiceResponse)
                             .convertToForecastData(clockProvider.getClock())
-                    cacheCityForecastData(alertId, cityId, weatherForecastService, convertToForecastData)
                     ApiResult.success(convertToForecastData)
                 }
 

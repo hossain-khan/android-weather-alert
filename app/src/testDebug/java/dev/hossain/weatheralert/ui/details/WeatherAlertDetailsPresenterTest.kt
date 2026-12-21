@@ -17,6 +17,7 @@ import dev.hossain.weatheralert.db.City
 import dev.hossain.weatheralert.db.CityForecast
 import dev.hossain.weatheralert.test.RecordingAnalytics
 import dev.hossain.weatheralert.test.RecordingNavigator
+import dev.hossain.weatheralert.ui.compare.CompareProvidersScreen
 import dev.hossain.weatheralert.ui.theme.WeatherAlertAppTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
@@ -152,6 +153,22 @@ class WeatherAlertDetailsPresenterTest {
         awaitState {
             !it.isForecastRefreshing && it.snackbarData?.message == "Oops! Failed to refresh forecast data."
         }
+    }
+
+    @Test
+    fun `compare providers opens the comparison screen with pre-filled city`() {
+        val alertId = seedAlert()
+        present(alertId = alertId)
+        awaitState { it.cityInfo != null }
+
+        send(WeatherAlertDetailsScreen.Event.CompareProviders)
+
+        assertThat(navigator.goToCalls).hasSize(1)
+        val target = navigator.goToCalls.single() as CompareProvidersScreen
+        assertThat(target.cityId).isEqualTo(1L)
+        assertThat(target.cityName).contains("Toronto")
+        assertThat(target.latitude).isEqualTo(state.cityInfo!!.lat)
+        assertThat(target.longitude).isEqualTo(state.cityInfo!!.lng)
     }
 
     @Test

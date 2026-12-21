@@ -25,6 +25,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -63,6 +64,7 @@ import dev.hossain.weatheralert.data.ApiKeyProvider
 import dev.hossain.weatheralert.data.PreferencesManager
 import dev.hossain.weatheralert.datamodel.WeatherForecastService
 import dev.hossain.weatheralert.ui.addapikey.BringYourOwnApiKeyScreen
+import dev.hossain.weatheralert.ui.compare.CompareProvidersScreen
 import dev.hossain.weatheralert.ui.serviceConfig
 import dev.hossain.weatheralert.ui.theme.WeatherAlertAppTheme
 import dev.hossain.weatheralert.ui.theme.dimensions
@@ -101,6 +103,8 @@ data object UserSettingsScreen : Screen {
         ) : Event
 
         data object AddServiceApiKey : Event
+
+        data object CompareProviders : Event
 
         data object GoBack : Event
     }
@@ -159,6 +163,10 @@ class UserSettingsPresenter
 
                     UserSettingsScreen.Event.AddServiceApiKey -> {
                         navigator.goTo(BringYourOwnApiKeyScreen(weatherApiService = selectedService))
+                    }
+
+                    UserSettingsScreen.Event.CompareProviders -> {
+                        navigator.goTo(CompareProvidersScreen())
                     }
 
                     is UserSettingsScreen.Event.UpdateFrequencySelected -> {
@@ -231,6 +239,17 @@ fun UserSettingsScreen(
                 style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             )
+            OutlinedButton(
+                onClick = {
+                    state.eventSink(UserSettingsScreen.Event.CompareProviders)
+                },
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+            ) {
+                Text("Compare Providers")
+            }
             WeatherServiceSelectionGroupUi(
                 selectedService = state.selectedService,
                 isUserProvidedApiKeyInUse = state.isUserProvidedApiKeyInUse,

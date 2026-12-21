@@ -743,6 +743,33 @@ class WeatherRepositoryTest {
             assertThat(result.exceptionOrNull()).isInstanceOf(IllegalStateException::class.java)
         }
 
+    @Test
+    fun `getForecastForService fetches open meteo forecast without caching to database`() =
+        runTest {
+            val expectedForecast =
+                AppForecastData(
+                    latitude = 43.65,
+                    longitude = -79.38,
+                    snow = Snow(dailyCumulativeSnow = 12.0, nextDaySnow = 4.0, weeklyCumulativeSnow = 0.0),
+                    rain = Rain(dailyCumulativeRain = 1.5, nextDayRain = 0.0, weeklyCumulativeRain = 0.0),
+                    hourlyPrecipitation = emptyList(),
+                )
+            val fakeOpenMeteo = FakeOpenMeteoService { OpenMeteoForecastResponse(appForecastData = expectedForecast) }
+            val repository = buildRepository(openMeteoService = fakeOpenMeteo)
+
+            val result =
+                repository.getForecastForService(
+                    weatherForecastService = WeatherForecastService.OPEN_METEO,
+                    latitude = 43.65,
+                    longitude = -79.38,
+                )
+
+            assertThat(result).isInstanceOf(ApiResult.Success::class.java)
+            assertThat((result as ApiResult.Success).value).isEqualTo(expectedForecast)
+            assertThat(fakeOpenMeteo.calls).isEqualTo(1)
+            assertThat(cityForecastDao.getCityForecastByAlertIdAndCityId(alertId = 1L, cityId = 1L)).isNull()
+        }
+
     // Helper method to load JSON from resources using shared utility
     private fun loadJsonFromResources(fileName: String): String = TestUtils.loadJsonFromResources(fileName)
 

@@ -14,6 +14,7 @@ import dev.hossain.weatheralert.datamodel.WeatherForecastService
 import dev.hossain.weatheralert.test.RecordingAnalytics
 import dev.hossain.weatheralert.test.RecordingNavigator
 import dev.hossain.weatheralert.ui.addapikey.BringYourOwnApiKeyScreen
+import dev.hossain.weatheralert.ui.compare.CompareProvidersScreen
 import dev.hossain.weatheralert.ui.theme.WeatherAlertAppTheme
 import dev.hossain.weatheralert.work.WEATHER_CHECKER_WORKER_ID
 import dev.hossain.weatheralert.work.observeWeatherUpdateIntervalForScheduling
@@ -135,6 +136,15 @@ class UserSettingsPresenterTest {
         }
 
         assertThat(runBlocking { preferencesManager.userApiKey(WeatherForecastService.WEATHER_API).first() }).isNull()
+    }
+
+    @Test
+    fun `compare providers opens the comparison screen`() {
+        present()
+
+        composeRule.runOnIdle { state.eventSink(UserSettingsScreen.Event.CompareProviders) }
+
+        assertThat(navigator.goToCalls).containsExactly(CompareProvidersScreen())
     }
 
     @Test
