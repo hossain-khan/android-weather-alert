@@ -392,7 +392,12 @@ class CompareProvidersPresenter
                     }
 
                     is CompareProvidersScreen.Event.AddApiKey -> {
-                        navigator.goTo(BringYourOwnApiKeyScreen(weatherApiService = event.service))
+                        navigator.goTo(
+                            BringYourOwnApiKeyScreen(
+                                weatherApiService = event.service,
+                                isOriginatedFromError = true,
+                            ),
+                        )
                     }
 
                     CompareProvidersScreen.Event.GoBack -> {

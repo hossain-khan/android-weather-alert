@@ -164,7 +164,7 @@ class CompareProvidersPresenterTest {
     }
 
     @Test
-    fun `add api key navigates to BringYourOwnApiKeyScreen`() {
+    fun `add api key navigates to BringYourOwnApiKeyScreen with error origin`() {
         present(
             screen = CompareProvidersScreen(),
             repository = FakeCompareWeatherRepository { _, _, _ -> ApiResult.success(AppForecastData(hourlyPrecipitation = emptyList())) },
@@ -173,7 +173,12 @@ class CompareProvidersPresenterTest {
         send(CompareProvidersScreen.Event.AddApiKey(WeatherForecastService.WEATHER_API))
 
         assertThat(navigator.goToCalls)
-            .containsExactly(BringYourOwnApiKeyScreen(weatherApiService = WeatherForecastService.WEATHER_API))
+            .containsExactly(
+                BringYourOwnApiKeyScreen(
+                    weatherApiService = WeatherForecastService.WEATHER_API,
+                    isOriginatedFromError = true,
+                ),
+            )
     }
 
     @Test
