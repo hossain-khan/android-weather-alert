@@ -57,7 +57,7 @@ interface WeatherRepository {
         weatherForecastService: WeatherForecastService,
         latitude: Double,
         longitude: Double,
-    ): ApiResult<AppForecastData, Unit> = throw UnsupportedOperationException("getForecastForService is not implemented")
+    ): ApiResult<AppForecastData, Unit>
 
     /**
      * Validates the given API key by sending a basic API request for given [weatherForecastService].

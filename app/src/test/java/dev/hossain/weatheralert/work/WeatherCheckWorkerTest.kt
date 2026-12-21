@@ -321,6 +321,12 @@ private class ScriptedWeatherRepository(
         }
     }
 
+    override suspend fun getForecastForService(
+        weatherForecastService: WeatherForecastService,
+        latitude: Double,
+        longitude: Double,
+    ): ApiResult<AppForecastData, Unit> = error("Not used by the worker")
+
     override suspend fun isValidApiKey(
         weatherForecastService: WeatherForecastService,
         apiKey: String,

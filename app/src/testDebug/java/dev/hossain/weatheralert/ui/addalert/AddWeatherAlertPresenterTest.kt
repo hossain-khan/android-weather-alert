@@ -287,6 +287,12 @@ class AddWeatherAlertPresenterTest {
             return requireNotNull(result)
         }
 
+        override suspend fun getForecastForService(
+            weatherForecastService: WeatherForecastService,
+            latitude: Double,
+            longitude: Double,
+        ): ApiResult<AppForecastData, Unit> = error("Not used")
+
         override suspend fun isValidApiKey(
             weatherForecastService: WeatherForecastService,
             apiKey: String,

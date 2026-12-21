@@ -269,6 +269,12 @@ class WeatherAlertDetailsPresenterTest {
             skipCache: Boolean,
         ): ApiResult<AppForecastData, Unit> = result
 
+        override suspend fun getForecastForService(
+            weatherForecastService: WeatherForecastService,
+            latitude: Double,
+            longitude: Double,
+        ): ApiResult<AppForecastData, Unit> = error("Not used by these tests")
+
         override suspend fun isValidApiKey(
             weatherForecastService: WeatherForecastService,
             apiKey: String,
@@ -282,6 +288,12 @@ class WeatherAlertDetailsPresenterTest {
             latitude: Double,
             longitude: Double,
             skipCache: Boolean,
+        ): ApiResult<AppForecastData, Unit> = error("Not used by these tests")
+
+        override suspend fun getForecastForService(
+            weatherForecastService: WeatherForecastService,
+            latitude: Double,
+            longitude: Double,
         ): ApiResult<AppForecastData, Unit> = error("Not used by these tests")
 
         override suspend fun isValidApiKey(
