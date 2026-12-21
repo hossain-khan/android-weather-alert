@@ -13,10 +13,18 @@
 ## Weather Alert v2.X
 
 ### What's new
-* Changing the forecast provider in Settings now takes effect for existing alerts, and WeatherAPI can use your own API key when the built-in key is exhausted.
-* Fixed inconsistent precipitation units and next-day handling across weather providers. Snow and rain thresholds are now interpreted consistently in millimetres, so existing alerts may behave differently after upgrading.
 * Update libraries and dependencies to latest available versions
 * Minor bug fixes and stability improvements
+
+## Weather Alert v2.20
+
+### What's new
+* New **Compare Providers** screen: compare snow and rain forecasts across OpenWeather, Tomorrow.io, Open-Meteo, and WeatherAPI side by side for any city—accessible from both **User Settings** and **Alert Details**.
+* Changing the forecast provider in Settings now takes effect for existing alerts, and WeatherAPI supports adding your own API key when the built-in key is rate limited.
+* Fixed inconsistent precipitation units and next-day handling across providers. Snow and rain thresholds are now interpreted consistently in millimetres, so existing alerts may behave differently after upgrading.
+* Major reliability improvements: isolated per-alert background check failures, non-blocking preference loading with retry handling, safer snooze/deep-link handling, preserved alert history when deleting alerts, and repaired database migrations.
+* Added accessible alert deletion action, debounced city search, preserved reminder notes while editing, and improved error snackbar behavior.
+* Update libraries and build tools (Gradle 9.6.0, AGP 9.5.3) and minor stability improvements.
 
 ## Weather Alert v2.19
 
