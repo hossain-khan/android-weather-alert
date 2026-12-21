@@ -8,27 +8,26 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -36,6 +35,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.slack.circuit.codegen.annotations.CircuitInject
 import com.slack.circuit.runtime.CircuitUiEvent
@@ -46,66 +47,77 @@ import com.slack.circuit.runtime.screen.Screen
 import com.slack.circuitx.effects.LaunchedImpressionEffect
 import dev.hossain.weatheralert.data.PreferencesManager
 import dev.hossain.weatheralert.datamodel.WeatherForecastService
-import dev.hossain.weatheralert.db.CityForecastDao
-import dev.hossain.weatheralert.ui.devtools.formatDate
-import dev.hossain.weatheralert.ui.devtools.maskApiKey
+import dev.hossain.weatheralert.ui.theme.WeatherAlertAppTheme
 import dev.hossain.weatheralert.ui.theme.dimensions
 import dev.hossain.weatheralert.util.Analytics
 import dev.hossain.weatheralert.work.DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS
+import dev.hossain.weatheralert.work.supportedWeatherUpdateInterval
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.parcelize.Parcelize
 import timber.log.Timber
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
- * Developer tool for managing app state and preferences.
- *
- * This screen allows developers to view current app preferences and reset them to
- * defaults for testing fresh app states. Useful for testing onboarding flows,
- * preference persistence, and debugging preference-related issues.
- *
- * Features:
- * - View all current preferences (weather service, update interval, onboarding)
- * - View API keys (safely masked showing last 4 chars)
- * - Reset individual preferences (onboarding, update interval, API keys)
- * - Clear all preferences at once with confirmation
- * - Manage cached weather data
- *
- * Note: Exposing PreferencesManager directly in State is a deviation from typical
- * Circuit pattern. This is accepted for developer tools to maintain simplicity.
- * Production screens should collect data in Presenter and expose only primitives.
+ * Developer tool for viewing and editing app preferences, API keys, and cached data.
  */
 @Parcelize
 data object StateManagementScreen : Screen {
-    /**
-     * UI state for the State Management screen.
-     *
-     * @property preferencesManager Manager for accessing and modifying preferences
-     * @property cityForecastDao DAO for accessing forecast cache
-     * @property eventSink Callback for handling user events
-     */
     data class State(
-        val preferencesManager: PreferencesManager,
-        val cityForecastDao: CityForecastDao,
+        val selectedService: WeatherForecastService = WeatherForecastService.WEATHER_API,
+        val updateIntervalHours: Long = DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS,
+        val isOnboardingCompleted: Boolean = false,
+        val lastCheckTime: Long = 0L,
+        val apiKeys: List<ApiKeyStatus> = emptyList(),
+        val forecastCount: Int = 0,
+        val message: String? = null,
+        val messageId: Long = 0L,
         val eventSink: (Event) -> Unit,
     ) : CircuitUiState
 
-    /**
-     * Events that can be triggered from State Management.
-     */
     sealed interface Event : CircuitUiEvent {
-        /** Navigate back to Developer Portal */
         data object GoBack : Event
+
+        data class SelectService(
+            val service: WeatherForecastService,
+        ) : Event
+
+        data class SelectInterval(
+            val hours: Long,
+        ) : Event
+
+        data object Refresh : Event
+
+        data object ResetOnboarding : Event
+
+        data object ResetUpdateInterval : Event
+
+        data class SaveApiKey(
+            val service: WeatherForecastService,
+            val apiKey: String,
+        ) : Event
+
+        data class ClearApiKey(
+            val service: WeatherForecastService,
+        ) : Event
+
+        data object ClearAllApiKeys : Event
+
+        data object ClearAllPreferences : Event
+
+        data object ClearWeatherCache : Event
     }
 }
+
+data class ApiKeyStatus(
+    val service: WeatherForecastService,
+    val label: String,
+    val requiresApiKey: Boolean,
+    val maskedValue: String,
+    val isSet: Boolean,
+)
 
 @AssistedInject
 class StateManagementPresenter
@@ -113,22 +125,191 @@ class StateManagementPresenter
         @Assisted private val navigator: Navigator,
         private val analytics: Analytics,
         private val preferencesManager: PreferencesManager,
-        private val cityForecastDao: CityForecastDao,
+        private val repository: DevToolsRepository,
     ) : Presenter<StateManagementScreen.State> {
         @Composable
         override fun present(): StateManagementScreen.State {
+            val scope = rememberCoroutineScope()
+
+            val weatherService by preferencesManager.preferredWeatherForecastService.collectAsState(
+                initial = WeatherForecastService.WEATHER_API,
+            )
+            val updateInterval by preferencesManager.preferredUpdateInterval.collectAsState(
+                initial = DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS,
+            )
+            val isOnboardingCompleted by preferencesManager.isOnboardingCompleted.collectAsState(initial = false)
+            val lastCheckTime by preferencesManager.lastWeatherCheckTime.collectAsState(initial = 0L)
+            val openWeatherKey by preferencesManager.userApiKey(WeatherForecastService.OPEN_WEATHER_MAP).collectAsState(
+                initial = null,
+            )
+            val tomorrowIoKey by preferencesManager.userApiKey(WeatherForecastService.TOMORROW_IO).collectAsState(
+                initial = null,
+            )
+            val weatherApiKey by preferencesManager.userApiKey(WeatherForecastService.WEATHER_API).collectAsState(
+                initial = null,
+            )
+
+            var forecastCount by remember { mutableIntStateOf(0) }
+            var message by remember { mutableStateOf<String?>(null) }
+            var messageId by remember { mutableLongStateOf(0L) }
+            var refreshTrigger by remember { mutableIntStateOf(0) }
+
+            fun postMessage(text: String) {
+                message = text
+                messageId++
+            }
+
             LaunchedImpressionEffect {
                 analytics.logScreenView(StateManagementScreen::class)
                 Timber.tag("DevPortal").d("State Management opened")
             }
 
+            LaunchedEffect(refreshTrigger) {
+                runCatching { repository.getForecastCount() }
+                    .onSuccess { forecastCount = it }
+                    .onFailure {
+                        Timber.tag("DevPortal").e(it, "Failed to load forecast count")
+                        postMessage("Failed to load forecast count: ${it.message}")
+                    }
+            }
+
+            val apiKeyStatuses =
+                listOf(
+                    ApiKeyStatus(
+                        service = WeatherForecastService.OPEN_WEATHER_MAP,
+                        label = weatherServiceDisplayName(WeatherForecastService.OPEN_WEATHER_MAP),
+                        requiresApiKey = true,
+                        maskedValue = maskApiKey(openWeatherKey ?: ""),
+                        isSet = !openWeatherKey.isNullOrBlank(),
+                    ),
+                    ApiKeyStatus(
+                        service = WeatherForecastService.TOMORROW_IO,
+                        label = weatherServiceDisplayName(WeatherForecastService.TOMORROW_IO),
+                        requiresApiKey = true,
+                        maskedValue = maskApiKey(tomorrowIoKey ?: ""),
+                        isSet = !tomorrowIoKey.isNullOrBlank(),
+                    ),
+                    ApiKeyStatus(
+                        service = WeatherForecastService.WEATHER_API,
+                        label = weatherServiceDisplayName(WeatherForecastService.WEATHER_API),
+                        requiresApiKey = true,
+                        maskedValue = maskApiKey(weatherApiKey ?: ""),
+                        isSet = !weatherApiKey.isNullOrBlank(),
+                    ),
+                )
+
             return StateManagementScreen.State(
-                preferencesManager = preferencesManager,
-                cityForecastDao = cityForecastDao,
+                selectedService = weatherService,
+                updateIntervalHours = updateInterval,
+                isOnboardingCompleted = isOnboardingCompleted,
+                lastCheckTime = lastCheckTime,
+                apiKeys = apiKeyStatuses,
+                forecastCount = forecastCount,
+                message = message,
+                messageId = messageId,
             ) { event ->
                 when (event) {
                     StateManagementScreen.Event.GoBack -> {
                         navigator.pop()
+                    }
+
+                    is StateManagementScreen.Event.SelectService -> {
+                        scope.launch {
+                            runCatching { preferencesManager.savePreferredWeatherService(event.service) }
+                                .onSuccess {
+                                    postMessage("Active weather service set to ${weatherServiceDisplayName(event.service)}")
+                                }.onFailure { postMessage("Failed to change weather service: ${it.message}") }
+                        }
+                    }
+
+                    is StateManagementScreen.Event.SelectInterval -> {
+                        scope.launch {
+                            runCatching { preferencesManager.savePreferredUpdateInterval(event.hours) }
+                                .onSuccess {
+                                    postMessage("Update interval set to ${event.hours} hours; WorkManager rescheduled")
+                                }.onFailure { postMessage("Failed to change interval: ${it.message}") }
+                        }
+                    }
+
+                    StateManagementScreen.Event.Refresh -> {
+                        refreshTrigger++
+                    }
+
+                    StateManagementScreen.Event.ResetOnboarding -> {
+                        scope.launch {
+                            runCatching { preferencesManager.setOnboardingCompleted(false) }
+                                .onSuccess { postMessage("Onboarding reset — will show on next app launch") }
+                                .onFailure { postMessage("Failed to reset onboarding: ${it.message}") }
+                        }
+                    }
+
+                    StateManagementScreen.Event.ResetUpdateInterval -> {
+                        scope.launch {
+                            runCatching { preferencesManager.savePreferredUpdateInterval(DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS) }
+                                .onSuccess {
+                                    postMessage("Update interval reset to $DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS hours")
+                                }.onFailure { postMessage("Failed to reset interval: ${it.message}") }
+                        }
+                    }
+
+                    is StateManagementScreen.Event.SaveApiKey -> {
+                        val trimmed = event.apiKey.trim()
+                        if (trimmed.isEmpty()) {
+                            postMessage("API key cannot be blank")
+                        } else {
+                            scope.launch {
+                                runCatching { preferencesManager.saveUserApiKey(event.service, trimmed) }
+                                    .onSuccess {
+                                        postMessage("Saved API key for ${weatherServiceDisplayName(event.service)}")
+                                    }.onFailure { postMessage("Failed to save API key: ${it.message}") }
+                            }
+                        }
+                    }
+
+                    is StateManagementScreen.Event.ClearApiKey -> {
+                        scope.launch {
+                            runCatching { preferencesManager.removeApiKey(event.service) }
+                                .onSuccess {
+                                    postMessage("Cleared API key for ${weatherServiceDisplayName(event.service)}")
+                                }.onFailure { postMessage("Failed to clear API key: ${it.message}") }
+                        }
+                    }
+
+                    StateManagementScreen.Event.ClearAllApiKeys -> {
+                        scope.launch {
+                            runCatching { preferencesManager.clearUserApiKeys() }
+                                .onSuccess { postMessage("All user API keys cleared") }
+                                .onFailure { postMessage("Failed to clear API keys: ${it.message}") }
+                        }
+                    }
+
+                    StateManagementScreen.Event.ClearAllPreferences -> {
+                        scope.launch {
+                            runCatching {
+                                preferencesManager.setOnboardingCompleted(false)
+                                preferencesManager.savePreferredUpdateInterval(DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS)
+                                preferencesManager.clearUserApiKeys()
+                                preferencesManager.savePreferredWeatherService(WeatherForecastService.WEATHER_API)
+                                preferencesManager.saveLastWeatherCheckTime(0L)
+                            }.onSuccess {
+                                Timber.tag("DevPortal").d("Cleared all preferences successfully")
+                                postMessage("All preferences reset to defaults")
+                                refreshTrigger++
+                            }.onFailure {
+                                Timber.tag("DevPortal").e(it, "Failed to clear preferences")
+                                postMessage("Failed to clear preferences: ${it.message}")
+                            }
+                        }
+                    }
+
+                    StateManagementScreen.Event.ClearWeatherCache -> {
+                        scope.launch {
+                            runCatching { repository.clearForecastCache() }
+                                .onSuccess { count ->
+                                    postMessage("Cleared $count cached forecast(s)")
+                                    refreshTrigger++
+                                }.onFailure { postMessage("Failed to clear cache: ${it.message}") }
+                        }
                     }
                 }
             }
@@ -141,39 +322,47 @@ class StateManagementPresenter
         }
     }
 
-@OptIn(ExperimentalMaterial3Api::class)
+private fun weatherServiceDisplayName(service: WeatherForecastService): String =
+    when (service) {
+        WeatherForecastService.OPEN_WEATHER_MAP -> "OpenWeatherMap"
+        WeatherForecastService.TOMORROW_IO -> "Tomorrow.io"
+        WeatherForecastService.OPEN_METEO -> "Open-Meteo"
+        WeatherForecastService.WEATHER_API -> "WeatherAPI"
+    }
+
+private sealed interface PendingConfirmation {
+    data object ResetOnboarding : PendingConfirmation
+
+    data object ResetInterval : PendingConfirmation
+
+    data object ClearAllApiKeys : PendingConfirmation
+
+    data object ClearAllPreferences : PendingConfirmation
+
+    data object ClearWeatherCache : PendingConfirmation
+
+    data class ClearApiKey(
+        val service: WeatherForecastService,
+    ) : PendingConfirmation
+}
+
 @CircuitInject(StateManagementScreen::class, AppScope::class)
 @Composable
 fun StateManagementScreen(
     state: StateManagementScreen.State,
     modifier: Modifier = Modifier,
 ) {
-    val snackbarHostState = remember { SnackbarHostState() }
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("⚙️ State Management") },
-                navigationIcon = {
-                    IconButton(onClick = {
-                        state.eventSink(StateManagementScreen.Event.GoBack)
-                    }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Go back",
-                        )
-                    }
-                },
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+    DevToolsScaffold(
+        title = "State Management",
+        message = state.message,
+        messageId = state.messageId,
+        onBack = { state.eventSink(StateManagementScreen.Event.GoBack) },
+        modifier = modifier,
     ) { contentPaddingValues ->
         StateManagementContent(
-            preferencesManager = state.preferencesManager,
-            cityForecastDao = state.cityForecastDao,
-            snackbarHostState = snackbarHostState,
+            state = state,
             modifier =
-                modifier
+                Modifier
                     .padding(contentPaddingValues)
                     .padding(horizontal = MaterialTheme.dimensions.horizontalScreenPadding),
         )
@@ -182,32 +371,12 @@ fun StateManagementScreen(
 
 @Composable
 private fun StateManagementContent(
-    preferencesManager: PreferencesManager,
-    cityForecastDao: CityForecastDao,
-    snackbarHostState: SnackbarHostState,
+    state: StateManagementScreen.State,
     modifier: Modifier = Modifier,
 ) {
-    val scope = rememberCoroutineScope()
-
-    // Collect preference values
-    val weatherService by preferencesManager.preferredWeatherForecastService.collectAsState(
-        initial = WeatherForecastService.WEATHER_API,
-    )
-    val updateInterval by preferencesManager.preferredUpdateInterval.collectAsState(
-        initial = DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS,
-    )
-    val isOnboardingCompleted by preferencesManager.isOnboardingCompleted.collectAsState(
-        initial = false,
-    )
-    val lastCheckTime by preferencesManager.lastWeatherCheckTime.collectAsState(
-        initial = 0L,
-    )
-    val openWeatherApiKey by preferencesManager.userApiKey(WeatherForecastService.OPEN_WEATHER_MAP).collectAsState(
-        initial = null,
-    )
-    val tomorrowIoApiKey by preferencesManager.userApiKey(WeatherForecastService.TOMORROW_IO).collectAsState(
-        initial = null,
-    )
+    var pendingConfirmation by remember { mutableStateOf<PendingConfirmation?>(null) }
+    var editingService by remember { mutableStateOf<WeatherForecastService?>(null) }
+    var apiKeyInput by remember { mutableStateOf("") }
 
     Column(
         modifier =
@@ -216,38 +385,170 @@ private fun StateManagementContent(
                 .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Preferences Viewer Card
-        PreferencesViewerCard(
-            weatherService = weatherService,
-            updateInterval = updateInterval,
-            isOnboardingCompleted = isOnboardingCompleted,
-            lastCheckTime = lastCheckTime,
-            openWeatherApiKey = openWeatherApiKey,
-            tomorrowIoApiKey = tomorrowIoApiKey,
+        PreferencesViewerCard(state = state)
+
+        ConfigurationCard(
+            state = state,
+            onSelectService = { state.eventSink(StateManagementScreen.Event.SelectService(it)) },
+            onSelectInterval = { state.eventSink(StateManagementScreen.Event.SelectInterval(it)) },
         )
 
-        // Reset Actions Card
-        ResetActionsCard(
-            preferencesManager = preferencesManager,
-            snackbarHostState = snackbarHostState,
+        ApiKeysCard(
+            state = state,
+            onEditClick = { status ->
+                apiKeyInput = ""
+                editingService = status.service
+            },
+            onClearClick = { status ->
+                pendingConfirmation = PendingConfirmation.ClearApiKey(status.service)
+            },
+            onClearAllClick = { pendingConfirmation = PendingConfirmation.ClearAllApiKeys },
         )
 
-        // Cache Management Card
         CacheManagementCard(
-            cityForecastDao = cityForecastDao,
-            snackbarHostState = snackbarHostState,
+            state = state,
+            onClearCacheClick = { pendingConfirmation = PendingConfirmation.ClearWeatherCache },
+            onRefresh = { state.eventSink(StateManagementScreen.Event.Refresh) },
+        )
+
+        ResetActionsCard(
+            onResetOnboarding = { pendingConfirmation = PendingConfirmation.ResetOnboarding },
+            onResetInterval = { pendingConfirmation = PendingConfirmation.ResetInterval },
+            onClearAllPreferences = { pendingConfirmation = PendingConfirmation.ClearAllPreferences },
+        )
+    }
+
+    val serviceToEdit = editingService
+    if (serviceToEdit != null) {
+        AlertDialog(
+            onDismissRequest = { editingService = null },
+            title = { Text("Set API key — ${weatherServiceDisplayName(serviceToEdit)}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Enter a new API key. The current key will be replaced.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedTextField(
+                        value = apiKeyInput,
+                        onValueChange = { apiKeyInput = it },
+                        label = { Text("API key") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        state.eventSink(StateManagementScreen.Event.SaveApiKey(serviceToEdit, apiKeyInput))
+                        editingService = null
+                        apiKeyInput = ""
+                    },
+                    enabled = apiKeyInput.isNotBlank(),
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingService = null }) { Text("Cancel") }
+            },
+        )
+    }
+
+    pendingConfirmation?.let { pending ->
+        val (title, message, confirmLabel) =
+            when (pending) {
+                PendingConfirmation.ResetOnboarding -> {
+                    Triple(
+                        "Reset onboarding?",
+                        "The onboarding flow will be shown again on the next app launch.",
+                        "Reset Onboarding",
+                    )
+                }
+
+                PendingConfirmation.ResetInterval -> {
+                    Triple(
+                        "Reset update interval?",
+                        "The weather check interval will be reset to $DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS hours.",
+                        "Reset Interval",
+                    )
+                }
+
+                PendingConfirmation.ClearAllApiKeys -> {
+                    Triple(
+                        "Clear all API keys?",
+                        "This removes your saved OpenWeatherMap, Tomorrow.io, and WeatherAPI keys.",
+                        "Clear All Keys",
+                    )
+                }
+
+                PendingConfirmation.ClearAllPreferences -> {
+                    Triple(
+                        "Clear all preferences?",
+                        "This resets onboarding, update interval, weather service, API keys, and last check time to defaults.",
+                        "Clear All Preferences",
+                    )
+                }
+
+                PendingConfirmation.ClearWeatherCache -> {
+                    Triple(
+                        "Clear weather cache?",
+                        "This deletes ${state.forecastCount} cached forecast(s). New forecasts will be fetched on the next weather check.",
+                        "Clear Cache",
+                    )
+                }
+
+                is PendingConfirmation.ClearApiKey -> {
+                    Triple(
+                        "Clear API key?",
+                        "This removes the saved API key for ${weatherServiceDisplayName(pending.service)}.",
+                        "Clear Key",
+                    )
+                }
+            }
+
+        ConfirmActionDialog(
+            title = title,
+            message = message,
+            confirmLabel = confirmLabel,
+            onConfirm = {
+                pendingConfirmation = null
+                when (pending) {
+                    PendingConfirmation.ResetOnboarding -> {
+                        state.eventSink(StateManagementScreen.Event.ResetOnboarding)
+                    }
+
+                    PendingConfirmation.ResetInterval -> {
+                        state.eventSink(StateManagementScreen.Event.ResetUpdateInterval)
+                    }
+
+                    PendingConfirmation.ClearAllApiKeys -> {
+                        state.eventSink(StateManagementScreen.Event.ClearAllApiKeys)
+                    }
+
+                    PendingConfirmation.ClearAllPreferences -> {
+                        state.eventSink(StateManagementScreen.Event.ClearAllPreferences)
+                    }
+
+                    PendingConfirmation.ClearWeatherCache -> {
+                        state.eventSink(StateManagementScreen.Event.ClearWeatherCache)
+                    }
+
+                    is PendingConfirmation.ClearApiKey -> {
+                        state.eventSink(StateManagementScreen.Event.ClearApiKey(pending.service))
+                    }
+                }
+            },
+            onDismiss = { pendingConfirmation = null },
         )
     }
 }
 
 @Composable
 private fun PreferencesViewerCard(
-    weatherService: WeatherForecastService,
-    updateInterval: Long,
-    isOnboardingCompleted: Boolean,
-    lastCheckTime: Long,
-    openWeatherApiKey: String?,
-    tomorrowIoApiKey: String?,
+    state: StateManagementScreen.State,
     modifier: Modifier = Modifier,
 ) {
     Card(
@@ -266,60 +567,44 @@ private fun PreferencesViewerCard(
 
             InfoRow(
                 label = "Weather Service",
-                value = weatherService.name,
+                value = weatherServiceDisplayName(state.selectedService),
             )
-
             InfoRow(
                 label = "Update Frequency",
-                value = "$updateInterval hours",
+                value = "${state.updateIntervalHours} hours",
             )
-
             InfoRow(
                 label = "Onboarding Complete",
-                value = if (isOnboardingCompleted) "Yes" else "No",
+                value = if (state.isOnboardingCompleted) "Yes" else "No",
+            )
+            InfoRow(
+                label = "Last Check",
+                value = if (state.lastCheckTime > 0) formatDate(state.lastCheckTime) else "Never",
             )
 
-            if (lastCheckTime > 0) {
-                InfoRow(
-                    label = "Last Check",
-                    value = formatDate(lastCheckTime),
-                )
-            } else {
-                InfoRow(
-                    label = "Last Check",
-                    value = "Never",
-                )
-            }
-
-            // API Keys (masked)
             Text(
-                text = "API Keys:",
+                text = "API Keys (masked)",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(top = 8.dp),
             )
-
-            InfoRow(
-                label = "OpenWeather",
-                value = maskApiKey(openWeatherApiKey ?: ""),
-            )
-
-            InfoRow(
-                label = "Tomorrow.io",
-                value = maskApiKey(tomorrowIoApiKey ?: ""),
-            )
+            state.apiKeys.forEach { key ->
+                InfoRow(label = key.label, value = key.maskedValue)
+            }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ResetActionsCard(
-    preferencesManager: PreferencesManager,
-    snackbarHostState: SnackbarHostState,
+private fun ConfigurationCard(
+    state: StateManagementScreen.State,
+    onSelectService: (WeatherForecastService) -> Unit,
+    onSelectInterval: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scope = rememberCoroutineScope()
-    var showClearPreferencesDialog by remember { mutableStateOf(false) }
+    var serviceDropdownExpanded by remember { mutableStateOf(false) }
+    val enabledServices = WeatherForecastService.entries.filter { it.isEnabled }
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -330,147 +615,143 @@ private fun ResetActionsCard(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "Reset Actions",
+                text = "Edit Preferences",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
 
+            ExposedDropdownMenuBox(
+                expanded = serviceDropdownExpanded,
+                onExpandedChange = { serviceDropdownExpanded = it },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                OutlinedTextField(
+                    value = weatherServiceDisplayName(state.selectedService),
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Weather Service") },
+                    trailingIcon = {
+                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = serviceDropdownExpanded)
+                    },
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+                )
+
+                ExposedDropdownMenu(
+                    expanded = serviceDropdownExpanded,
+                    onDismissRequest = { serviceDropdownExpanded = false },
+                ) {
+                    enabledServices.forEach { service ->
+                        DropdownMenuItem(
+                            text = { Text(weatherServiceDisplayName(service)) },
+                            onClick = {
+                                serviceDropdownExpanded = false
+                                onSelectService(service)
+                            },
+                        )
+                    }
+                }
+            }
+
             Text(
-                text = "Reset individual preference values to defaults",
+                text = "Update Interval",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                supportedWeatherUpdateInterval.forEach { hours ->
+                    FilterChip(
+                        selected = state.updateIntervalHours == hours,
+                        onClick = { onSelectInterval(hours) },
+                        label = { Text("$hours hours") },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ApiKeysCard(
+    state: StateManagementScreen.State,
+    onEditClick: (ApiKeyStatus) -> Unit,
+    onClearClick: (ApiKeyStatus) -> Unit,
+    onClearAllClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = "API Keys",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = "User-provided keys are stored in DataStore (not in the Room database).",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            ElevatedCard(
-                onClick = {
-                    scope.launch {
-                        preferencesManager.setOnboardingCompleted(false)
-                        Timber.tag("DevPortal").d("Reset onboarding flag to false")
-                        snackbarHostState.showSnackbar("Onboarding reset - will show on next app launch")
+            state.apiKeys.forEach { status ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = status.label,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = status.maskedValue,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (status.isSet) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = "🔄 Reset Onboarding",
-                    modifier = Modifier.padding(16.dp),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-            }
-
-            ElevatedCard(
-                onClick = {
-                    scope.launch {
-                        preferencesManager.savePreferredUpdateInterval(DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS)
-                        Timber.tag("DevPortal").d("Reset update frequency to $DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS hours")
-                        snackbarHostState.showSnackbar("Update frequency reset to $DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS hours")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { onEditClick(status) }) {
+                            Text(if (status.isSet) "Replace" else "Set")
+                        }
+                        if (status.isSet) {
+                            OutlinedButton(onClick = { onClearClick(status) }) {
+                                Text("Clear")
+                            }
+                        }
                     }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = "🔄 Reset Update Frequency",
-                    modifier = Modifier.padding(16.dp),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-            }
-
-            ElevatedCard(
-                onClick = {
-                    scope.launch {
-                        preferencesManager.clearUserApiKeys()
-                        Timber.tag("DevPortal").d("Cleared all user API keys")
-                        snackbarHostState.showSnackbar("All API keys cleared")
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = "🔑 Clear All API Keys",
-                    modifier = Modifier.padding(16.dp),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
+                }
             }
 
             OutlinedButton(
-                onClick = { showClearPreferencesDialog = true },
+                onClick = onClearAllClick,
                 modifier = Modifier.fillMaxWidth(),
+                enabled = state.apiKeys.any { it.isSet },
             ) {
-                Text("⚠️ Clear All Preferences")
+                Text("Clear All API Keys", color = MaterialTheme.colorScheme.error)
             }
         }
-    }
-
-    if (showClearPreferencesDialog) {
-        AlertDialog(
-            onDismissRequest = { showClearPreferencesDialog = false },
-            title = { Text("Clear All Preferences?") },
-            text = {
-                Text(
-                    "This will reset all app preferences to defaults. " +
-                        "You'll need to set up your weather service and alerts again.",
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        scope.launch {
-                            try {
-                                preferencesManager.setOnboardingCompleted(false)
-                                preferencesManager.savePreferredUpdateInterval(
-                                    DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS,
-                                )
-                                preferencesManager.clearUserApiKeys()
-                                preferencesManager.savePreferredWeatherService(
-                                    WeatherForecastService.WEATHER_API,
-                                )
-                                Timber.tag("DevPortal").d("Cleared all preferences successfully")
-                                snackbarHostState.showSnackbar("All preferences cleared")
-                            } catch (e: Exception) {
-                                Timber.tag("DevPortal").e(e, "Failed to clear preferences")
-                                snackbarHostState.showSnackbar("Failed to clear preferences")
-                            }
-                        }
-                        showClearPreferencesDialog = false
-                    },
-                ) {
-                    Text("Clear")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearPreferencesDialog = false }) {
-                    Text("Cancel")
-                }
-            },
-        )
     }
 }
 
 @Composable
 private fun CacheManagementCard(
-    cityForecastDao: CityForecastDao,
-    snackbarHostState: SnackbarHostState,
+    state: StateManagementScreen.State,
+    onClearCacheClick: () -> Unit,
+    onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scope = rememberCoroutineScope()
-    var forecastCount by remember { mutableStateOf(0) }
-    var showClearCacheDialog by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        forecastCount =
-            withContext(Dispatchers.IO) {
-                try {
-                    // Note: This is an approximate count since there's no getAll method
-                    // We'd need to query each city individually for exact count
-                    val sampleCityId = 1L
-                    cityForecastDao.getCityForecastsByCityId(sampleCityId).size
-                } catch (e: Exception) {
-                    Timber.tag("DevPortal").e(e, "Failed to get forecast count")
-                    0
-                }
-            }
-    }
-
     Card(
         modifier = modifier.fillMaxWidth(),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
@@ -484,79 +765,104 @@ private fun CacheManagementCard(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
+            InfoRow(label = "Cached Forecasts", value = state.forecastCount.toString())
 
-            Text(
-                text = "Manage cached weather data (approximate count)",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            InfoRow(
-                label = "Cached Forecasts",
-                value = forecastCount.toString(),
-            )
-
-            ElevatedCard(
-                onClick = { showClearCacheDialog = true },
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                enabled = false, // Disabled since we can't reliably clear all
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "🗑️ Clear Weather Cache",
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Text(
-                        text = "Feature not available - DAO method needed",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                OutlinedButton(
+                    onClick = onRefresh,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Refresh")
+                }
+                OutlinedButton(
+                    onClick = onClearCacheClick,
+                    modifier = Modifier.weight(1f),
+                    enabled = state.forecastCount > 0,
+                ) {
+                    Text("Clear Cache")
                 }
             }
         }
     }
+}
 
-    if (showClearCacheDialog) {
-        AlertDialog(
-            onDismissRequest = { showClearCacheDialog = false },
-            title = { Text("Clear Weather Cache?") },
-            text = {
-                Text(
-                    "This will delete $forecastCount cached weather forecasts. " +
-                        "New forecasts will be fetched on the next weather check.",
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        scope.launch {
-                            try {
-                                withContext(Dispatchers.IO) {
-                                    // Since deleteAll doesn't exist, delete each forecast individually
-                                    val forecasts = cityForecastDao.getCityForecastsByCityId(0)
-                                    forecasts.forEach { forecast ->
-                                        cityForecastDao.deleteCityForecast(forecast)
-                                    }
-                                }
-                                Timber.tag("DevPortal").d("Cleared $forecastCount cached forecasts")
-                                forecastCount = 0
-                                snackbarHostState.showSnackbar("Weather cache cleared")
-                            } catch (e: Exception) {
-                                Timber.tag("DevPortal").e(e, "Failed to clear cache")
-                                snackbarHostState.showSnackbar("Failed to clear cache")
-                            }
-                        }
-                        showClearCacheDialog = false
-                    },
-                ) {
-                    Text("Clear")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearCacheDialog = false }) {
-                    Text("Cancel")
-                }
-            },
+@Composable
+private fun ResetActionsCard(
+    onResetOnboarding: () -> Unit,
+    onResetInterval: () -> Unit,
+    onClearAllPreferences: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = "Reset Actions",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = "All reset actions ask for confirmation before changing preferences.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            OutlinedButton(
+                onClick = onResetOnboarding,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Reset Onboarding")
+            }
+
+            OutlinedButton(
+                onClick = onResetInterval,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Reset Update Frequency")
+            }
+
+            OutlinedButton(
+                onClick = onClearAllPreferences,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Clear All Preferences", color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "Light Mode")
+@Preview(
+    showBackground = true,
+    uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES,
+    name = "Dark Mode",
+)
+@Composable
+fun StateManagementScreenPreview() {
+    val sampleState =
+        StateManagementScreen.State(
+            selectedService = WeatherForecastService.WEATHER_API,
+            updateIntervalHours = 12,
+            isOnboardingCompleted = true,
+            lastCheckTime = System.currentTimeMillis() - 3_600_000,
+            apiKeys =
+                listOf(
+                    ApiKeyStatus(WeatherForecastService.OPEN_WEATHER_MAP, "OpenWeatherMap", true, "Not set", false),
+                    ApiKeyStatus(WeatherForecastService.TOMORROW_IO, "Tomorrow.io", true, "****abcd", true),
+                    ApiKeyStatus(WeatherForecastService.WEATHER_API, "WeatherAPI", true, "****wxyz", true),
+                ),
+            forecastCount = 4,
+            eventSink = {},
         )
+    WeatherAlertAppTheme {
+        StateManagementScreen(state = sampleState)
     }
 }

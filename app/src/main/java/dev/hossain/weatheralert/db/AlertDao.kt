@@ -83,4 +83,16 @@ interface AlertDao {
      */
     @Query("DELETE FROM alerts WHERE notes LIKE :prefix || '%'")
     suspend fun deleteAlertsByNotesPrefix(prefix: String): Int
+
+    /**
+     * Counts alerts whose notes start with the specified prefix.
+     */
+    @Query("SELECT COUNT(*) FROM alerts WHERE notes LIKE :prefix || '%'")
+    suspend fun getAlertCountByNotesPrefix(prefix: String): Int
+
+    /**
+     * Efficiently counts all user alerts without loading rows into memory.
+     */
+    @Query("SELECT COUNT(*) FROM alerts")
+    suspend fun getAlertCount(): Int
 }

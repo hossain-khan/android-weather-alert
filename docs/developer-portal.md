@@ -2,653 +2,207 @@
 
 ## Overview
 
-The Developer Portal is a comprehensive suite of debugging and testing tools available exclusively in **internal debug builds** of the Weather Alert app. It provides developers and QA engineers with powerful capabilities to test features, generate test data, inspect app state, and debug issues without waiting for real weather conditions or manual setup.
+The Developer Portal is an internal debug-only suite of testing and debugging tools for Weather Alert. It lets developers and QA engineers exercise alert flows, notifications, background workers, database state, and preferences without waiting for real weather conditions or manually editing app data.
 
-**Key Benefits:**
-- ⚡ **Faster Testing**: Create test scenarios instantly
-- 🎯 **Targeted Debugging**: Reproduce specific edge cases
-- 🔍 **State Inspection**: View database and preferences directly
-- 🧪 **Reliable Testing**: Generate consistent, reproducible test data
+**Key properties**
+
+- **Internal debug only:** available when `BuildConfig.DEBUG && BuildConfig.FLAVOR == "internal"`. `prodDebug` no longer shows a dead portal button.
+- **Single data layer:** all tools go through `DevToolsRepository`; screens do not touch DAOs directly.
+- **Safe cleanup:** test alerts are prefixed with `[TEST]`, destructive actions require confirmation, and the portal only exists in internal debug builds where all app data is test data.
+- **Accurate diagnostics:** exact SQL counts, real `app.db` path/size (including WAL sidecars), notification permission/channel status, and WorkManager state via Flows.
 
 ## Accessing the Portal
 
-The Developer Portal is accessible **only in internal debug builds** (not in production):
+1. Build/install the **internal debug** variant (`internalDebug`).
+2. Open **About App** from the app.
+3. Tap **🔧 Developer Portal**.
 
-1. Open the **About App** screen from the navigation menu
-2. Tap **"🔧 Developer Portal"** button
-3. Browse and select from 6 available developer tools
-
-**Build Variants:**
-- ✅ Available: `internalDebug` builds
-- ❌ Not available: `prod` builds (production releases)
+The portal is not included in production builds. The `prod` flavor provides no-op navigation stubs and the entry button is hidden outside the internal debug flavor.
 
 ## Available Tools
 
-The portal provides 6 specialized tools for different testing needs:
+The hub shows build info (version, commit hash, variant), current test-data counts, grouped tool sections, and a **Clean Test Data** action.
 
-### 1. 🔔 Notification Tester
+### Hub — Build & Test Data
 
-**Purpose**: Test weather alert notifications without waiting for real weather conditions.
+- Shows app version, git commit, build variant, **Test Alerts**, **History**, and **Forecast Cache** counts.
+- **Refresh Stats** reloads the counts.
+- **Clean Test Data** (with confirmation) deletes:
+  - alerts whose notes start with `[TEST]`
+  - all history entries (this is an internal debug build, so history is test data)
+  - all cached forecasts
 
-**Features:**
-- Preview notification appearance
-- Test notification actions (View Details, Snooze)
-- See notification in system tray
-- Test rich notification format with weather data
+### 1. Alert Simulator
 
-**How to Use:**
-1. Navigate to Notification Tester
-2. Click **"Send Test Notification"**
-3. View the notification in your device's notification tray
-4. Test notification actions (tap to open, snooze, etc.)
+**Purpose:** Create test alerts for different cities and thresholds.
 
-**Test Data (Default):**
-- City: Toronto
-- Alert Type: Snow Alert (15mm threshold)
-- Forecast: 30mm of snow
-- Includes reminder notes for easy testing
+- **Quick Presets** create alerts immediately:
+  - Toronto Snow - Low (1mm)
+  - NYC Rain - High (25mm)
+  - Buffalo Snow - Medium (10mm)
+  - Chicago Rain - Custom (15mm)
+- **Custom Alert Builder:**
+  - Popular-city chips plus city autocomplete (search by prefix, ordered by population).
+  - Category dropdown (Snow / Rain).
+  - Threshold field with decimal keyboard and inline validation (`> 0`).
+  - Notes field; the repository always ensures a `[TEST]` prefix so alerts cannot escape cleanup.
+- **Test Alerts list:** shows created test alerts; individual delete and **Delete All** (confirmed).
 
-**Quick Presets:**
-- **Snow Alert**: Toronto snow alert (15mm threshold, 30mm forecast)
-- **Rain Alert**: Seattle rain alert (25mm threshold, 45mm forecast)
-- **High Snow**: Buffalo snow alert (10mm threshold, 75mm forecast)
+### 2. History Simulator
 
-**Use Cases:**
-- Verify notification appearance before release
-- Test notification actions work correctly
-- Check notification priority and sound
-- Validate rich notification content
-- Test notification on different Android versions
+**Purpose:** Generate test alert-history data for history views, statistics, and filtering.
 
-### 2. ⚙️ WorkManager Tester
+- **Quick Templates:**
+  - Recent Alerts: 5 entries in last 24 hours
+  - This Week History: 15 entries over 7 days
+  - Last Month Mixed: 30 entries over 30 days
+  - Stress Test: 100 entries over 90 days
+- **Custom Generator:**
+  - Count slider 1–100.
+  - Start/end date pickers (validated so start must be before end).
+  - Generates entries between the selected dates.
+- **Generated data properties:**
+  - `alertId = null` (no foreign-key requirement on an alert, so generation works on fresh installs).
+  - Random mix of snow/rain alerts across realistic sample cities.
+  - Inserted in a single batch transaction.
+- **Statistics card:** total history, last 7 days, last 30 days, snow/rain counts.
+- **Management Actions:** **Clear History** (confirmed) deletes all history entries. The portal only runs in internal debug builds, where history is test data; no separate test-data flag is needed.
 
-**Purpose**: Manually trigger background workers and observe their execution.
+### 3. Notification Tester
 
-**Features:**
-- List all scheduled workers with their status
-- Trigger workers on-demand
-- View worker execution results
-- Test one-time and periodic workers
+**Purpose:** Verify notification permission/channel state, notification appearance, deep links, snooze actions, and receiver behavior.
 
-**Available Workers:**
-- **Weather Check Worker**: Fetch weather data and check alert conditions
+- **Notification Diagnostics card:**
+  - `POST_NOTIFICATIONS` permission status (Android 13+).
+  - App notifications enabled status.
+  - Alert channel presence + importance.
+  - **Request permission** (when not granted), **Notification settings**, **Refresh status**.
+- **Quick Presets** populate the form: Snow Alert (Toronto), Rain Alert (Seattle), High Snow (Buffalo), No Notes.
+- **Custom Configuration:** category, city, current value slider (0–100mm), threshold slider (0–50mm), reminder notes.
+- **Actions & Snooze Testing:**
+  - Choose an existing alert via chips or type an alert ID; validation reports whether the ID exists.
+  - **Send Test Notification:** requires granted permission + enabled notifications + an existing alert. Posts with that alert ID so the notification's tap target and Snooze 1 day/1 week actions work end-to-end.
+  - **Test Snooze:** broadcasts to `SnoozeAlertReceiver`, polls the database briefly, and reports the actual `snoozedUntil` timestamp when applied.
+  - **Send Debug Preset:** posts the hard-coded debug notification (permission-gated).
+- If permission is missing, actions are disabled and the diagnostics card explains why.
 
-**How to Use:**
-1. Navigate to WorkManager Tester
-2. Review list of available workers and their schedules
-3. Click **"Run Now"** to trigger a worker immediately
-4. Observe execution results and timing
-5. Check logs for detailed worker output
+### 4. WorkManager Tester
 
-**Use Cases:**
-- Test weather checking logic without waiting for schedule
-- Debug worker failures
-- Test worker constraints (network, battery)
-- Validate worker retry logic
+**Purpose:** Trigger, reschedule, cancel, and inspect the weather-check workers.
 
-### 3. 📋 Alert Simulator
+- Observes `WeatherAlertWork` (periodic) and `WeatherAlertWork_DEBUG` (one-time) via `WorkManager.getWorkInfosForUniqueWorkFlow` — no blocking main-thread polling.
+- **Worker Status:** schedule interval, last execution time, periodic/debug states, next scheduled run (from WorkManager when available, otherwise an estimate). Explains constraints (network connected, battery not low) and why work may remain `ENQUEUED`.
+- **Actions:**
+  - **Run Weather Check Now:** schedules the one-time debug worker.
+  - **Reschedule Periodic Worker:** re-enqueues the periodic worker using the current preferred interval.
+  - **Cancel All Workers** (confirmed): cancels both unique works.
+- **Worker Details:** ID, state, run attempt count, tags, stop reason (for `FAILED`/`CANCELLED`), and next schedule time.
+- Detailed logs: `adb logcat -s Worker-TAG DevPortal`.
 
-**Purpose**: Create test weather alerts quickly for testing alert-related features.
+### 5. Database Inspector
 
-**Features:**
-- Create alerts with quick presets
-- Generate custom alerts with specific parameters
-- Delete all test alerts at once
-- All test data marked with [TEST] prefix
+**Purpose:** Inspect and export the Room database (`app.db`).
 
-**Quick Presets:**
-- **Test Snow Alert**: Seattle snow alert (4mm threshold)
-- **Test Rain Alert**: Portland rain alert (10mm threshold)
-- **Multiple Alerts**: 3 alerts across different cities
-- **Custom Alert**: Specify your own parameters
+- **Statistics** (SQL `COUNT(*)` queries, no full-table loads):
+  - Cities, Alerts, History Entries, Cached Forecasts
+  - Database Size and Last Modified include WAL/SHM sidecar files
+  - **Refresh Statistics** button
+- **Database Information:** actual resolved path (`.../databases/app.db`), existence status, **Copy Database Path** with snackbar feedback.
+- **Quick Data Views** open scrollable dialogs:
+  - View Alerts (up to 20)
+  - View Recent History (up to 20)
+  - Sample Cities (top 20 by population)
+- **Export Database to Downloads:**
+  - Runs `PRAGMA wal_checkpoint(TRUNCATE)` to produce a consistent snapshot.
+  - Writes via `MediaStore.Downloads` (scoped-storage compatible, no legacy storage permissions).
+  - Location: `Downloads/WeatherAlertDevTools/weather_alert_db_<timestamp>.db`.
+  - Progress indicator while exporting; failure reasons reported via snackbar.
 
-**How to Use:**
-1. Navigate to Alert Simulator
-2. Choose a preset or click "Custom Alert"
-3. For custom: select city, weather type, and threshold
-4. Click **"Create Alert"**
-5. View created alerts in the main Alerts screen
-6. Use **"Delete All Test Alerts"** to clean up
+### 6. State Management
 
-**Test Data Marking:**
-- All simulated alerts prefixed with `[TEST]`
-- Example: `[TEST] Seattle` instead of `Seattle`
-- Easy to identify and clean up test data
+**Purpose:** View/edit preferences and API keys, reset state, and manage the forecast cache.
 
-**Use Cases:**
-- Test alert list UI with multiple alerts
-- Verify alert editing works correctly
-- Test alert deletion
-- Check alert threshold validation
-- Test snooze functionality on alerts
-
-### 4. 📜 Alert History Simulator
-
-**Purpose**: Generate historical alert data for testing history views and analytics.
-
-**Features:**
-- Quick history templates (Today, This Week, This Month)
-- Custom history generation with date ranges
-- Specify number of history entries
-- View generated history immediately
-- Delete all test history at once
-
-**History Templates:**
-- **Today's Alerts**: 5 alerts triggered today
-- **This Week**: 15 alerts over the past 7 days
-- **This Month**: 30 alerts spread across 30 days
-- **Custom Range**: Specify exact dates and count
-
-**How to Use:**
-1. Navigate to Alert History Simulator
-2. Select a template or click "Custom History"
-3. For custom: specify date range and entry count
-4. Click **"Generate History"**
-5. View generated history in Alert History screen
-6. Use **"Delete All Test History"** to clean up
-
-**Generated Data:**
-- Random mix of snow and rain alerts
-- Distributed across multiple cities (Seattle, Portland, San Francisco)
-- Realistic threshold values (2-15mm)
-- Timestamps spread evenly across date range
-- All marked with [TEST] prefix
-
-**Use Cases:**
-- Test history list with various data volumes
-- Verify date filtering works correctly
-- Test history statistics calculations
-- Check infinite scroll or pagination
-- Validate history export features
-
-### 5. 🗄️ Database Inspector
-
-**Purpose**: Inspect the Room database state and export data for analysis.
-
-**Features:**
-- View database statistics (counts, size, last modified)
-- Quick data previews (alerts, history, cities)
-- Display database file path
-- Export database to Downloads folder
-- Copy database path to clipboard
-
-**Database Statistics:**
-- **Cities**: Total number of cities in database
-- **Alerts**: Count of user-configured alerts
-- **History Entries**: Total alert history records
-- **Cached Forecasts**: Number of cached weather forecasts
-- **Database Size**: File size in MB
-- **Last Modified**: When database was last updated
-
-**Quick Data Views:**
-- **View All Alerts**: Preview first 3 alerts with details
-- **View Recent History**: Show last 10 history entries
-- **View Cities**: Sample 20 cities from database
-
-**Export Features:**
-- Export complete database to Downloads folder
-- Filename format: `weather_alert_YYYYMMDD_HHmmss.db`
-- Exported file can be opened with SQLite browser
-- Useful for debugging and data analysis
-
-**How to Use:**
-1. Navigate to Database Inspector
-2. Review statistics dashboard at top
-3. Click quick view buttons to preview data
-4. Use **"Copy Database Path"** to get file location
-5. Click **"Export Database to Downloads"** to save copy
-6. Open exported file with DB Browser for SQLite
-
-**Use Cases:**
-- Verify data is persisted correctly
-- Debug database corruption issues
-- Analyze data distribution across tables
-- Export data for bug reports
-- Inspect foreign key relationships
-- Validate database migrations
-
-**Note**: Forecast count shows sample data because the DAO does not provide a direct method to count forecasts; instead, the database inspector estimates the count based on available sample queries. This may result in an approximate value for cached forecasts.
-
-### 6. ⚙️ State Management
-
-**Purpose**: View and reset app preferences and cached data.
-
-**Features:**
-- View all current app preferences
-- View API keys (safely masked)
-- Reset individual preferences
-- Clear all preferences at once
-- Manage cached weather data
-- All with confirmation dialogs for safety
-
-**Preferences Viewer:**
-- **Weather Service**: Currently selected provider (OpenWeather, Tomorrow.io, etc.)
-- **Update Frequency**: Weather check interval (6/12/18 hours)
-- **Onboarding Status**: Whether user completed onboarding
-- **Last Check Time**: When weather was last checked
-- **API Keys**: Masked view (shows last 4 chars: `****abc1`)
-
-**Reset Actions:**
-- **Reset Onboarding**: Clear onboarding flag (user sees onboarding again)
-- **Reset Update Frequency**: Restore default 6-hour interval
-- **Clear API Keys**: Remove all user-provided API keys
-- **Clear All Preferences**: Reset everything to defaults
-
-**Cache Management:**
-- View cached forecast count (approximate)
-- Clear weather cache (requires DAO enhancement)
-- Note: Cache clearing currently disabled due to DAO limitations (needs `deleteAllCityForecasts()` method in `WeatherDao`)
-
-**How to Use:**
-1. Navigate to State Management
-2. Review current preferences in "Current Preferences" card
-3. Click individual reset buttons to reset specific values
-4. Use **"Clear All Preferences"** for complete reset
-5. Confirm actions in dialog prompts
-6. Restart app to see onboarding after reset
-
-**Use Cases:**
-- Test onboarding flow from fresh state
-- Switch weather services for testing
-- Debug preference-related bugs
-- Clear corrupt preference data
-- Test app with different API keys
-- Validate preference persistence
-- Test default value fallbacks
-
-**Safety Features:**
-- Confirmation dialogs for destructive actions
-- Success/error feedback via snackbars
-- Non-destructive preview mode
-- API keys always masked in UI
-- No accidental data loss
+- **Current Preferences:** weather service, update frequency, onboarding complete, last check time, and masked API key values (last 4 characters only).
+- **Edit Preferences:**
+  - Weather service dropdown (all enabled services; debug builds include Open-Meteo).
+  - Update interval chips: 6 / 12 / 18 hours. Saving triggers the app's existing preference observer to reschedule WorkManager.
+- **API Keys:** rows for OpenWeatherMap, Tomorrow.io, and WeatherAPI:
+  - Shows masked key / "Not set".
+  - **Set/Replace** opens a password-masked dialog; blank keys are rejected.
+  - **Clear** (confirmed) removes a single provider key.
+  - **Clear All API Keys** (confirmed) removes all three.
+- **Cache Management:** exact cached forecast count, Refresh, and **Clear Cache** (confirmed) which deletes all rows in `city_forecasts`.
+- **Reset Actions (all confirmed):**
+  - Reset Onboarding (takes effect on next app launch)
+  - Reset Update Frequency (12 hours default)
+  - Clear All Preferences (resets onboarding, interval, API keys, weather service to WeatherAPI, and last check time to 0)
 
 ## Best Practices
 
-### Test Data Management
-
-**Always Clean Up:**
-- Use "Delete All Test Data" buttons in each tool
-- Test data is prefixed with `[TEST]` for identification
-- Clean up before sharing screenshots or demos
-- Don't commit test data to production
-
-**When to Use What:**
-- **Alert Simulator**: Testing alert creation, editing, deletion
-- **History Simulator**: Testing history views, date filtering, statistics
-- **Notification Tester**: Verifying notification appearance and actions
-- **WorkManager Tester**: Debugging background job execution
-- **Database Inspector**: Investigating data persistence issues
-- **State Management**: Resetting app to clean state
-
-### Performance Considerations
-
-**Large Data Sets:**
-- History Simulator: Generating 100+ entries may take 5-10 seconds
-- Database exports: Large databases (>10MB) may take time
-- Quick views: Limited to small previews to avoid UI lag
-
-**Database Operations:**
-- All database operations run on background thread (Dispatchers.IO)
-- UI remains responsive during data generation
-- Progress indicators shown for long operations
-
-### Development Workflow
-
-**Typical Testing Session:**
-1. **Setup**: Use Alert Simulator to create test alerts
-2. **History**: Generate history data if testing analytics
-3. **Test**: Exercise the feature you're developing
-4. **Debug**: Use Database Inspector to verify data
-5. **Cleanup**: Delete all test data before committing
-
-**Bug Reproduction:**
-1. Use State Management to reset to known state
-2. Use simulators to create specific data scenario
-3. Reproduce the bug with consistent test data
-4. Export database if needed for bug report
-5. Document exact steps using portal tools
+- Use **Clean Test Data** on the hub or per-tool cleanup actions before sharing builds/screenshots.
+- Alerts created by the developer tools always carry `[TEST]`; history generated by tools does not link to a real alert. The internal debug build contains only test data, so clearing history deletes all entries.
+- Prefer creating a test alert first before testing notification actions/snooze, so alert IDs resolve.
+- WorkManager may keep a worker `ENQUEUED` if device constraints (network/battery) are unmet; check the constraint note in the WorkManager Tester.
 
 ## Troubleshooting
 
-### Common Issues
-
-**Problem: "Developer Portal" button not visible**
-- **Solution**: Ensure you're running an `internalDebug` build variant
-- **Check**: Build → Select Build Variant → Select `internalDebug`
-- **Note**: Button is intentionally hidden in production builds
-
-**Problem: Notification doesn't appear**
-- **Solution**: Check notification permissions are granted
-- **Check**: System Settings → Apps → Weather Alert → Notifications → Enabled
-- **Note**: Test on Android 13+ requires explicit permission
-
-**Problem: Worker doesn't execute**
-- **Solution**: Check device constraints (network, battery)
-- **Check**: Logs for WorkManager execution details
-- **Note**: Doze mode may delay execution even with "Run Now"
-
-**Problem: Database export fails**
-- **Solution**: Check storage permissions granted
-- **Check**: Available storage space in Downloads folder
-- **Note**: Android 10+ uses scoped storage, should work without permissions
-
-**Problem: Test data appears in production**
-- **Solution**: This should never happen - portal code not in production builds
-- **Check**: Verify build variant is `prod`, not `internal`
-- **Prevention**: Test data always prefixed with `[TEST]`
-
-**Problem: Preferences not resetting**
-- **Solution**: Force stop app and restart after reset
-- **Check**: Verify DataStore is working correctly
-- **Note**: Some preferences cached in memory until restart
-
-### Getting Help
-
-**Logs:**
-- All dev portal actions logged with tag `DevPortal`
-- Filter logcat: `adb logcat -s DevPortal`
-- Check for exceptions or error messages
-
-**Database Inspection:**
-- Export database and inspect with DB Browser for SQLite
-- Download: https://sqlitebrowser.org/
-- Useful for deep debugging of data issues
-
-**Code References:**
-- All portal code: `app/src/internal/java/dev/hossain/weatheralert/ui/devtools/`
-- Circuit screens follow standard Circuit UDF pattern
-- Metro DI bindings in same package
+| Problem | Resolution |
+|---|---|
+| Developer Portal button not visible | Ensure you're on an `internalDebug` build (flavor `internal`, build type `debug`). `prodDebug` is intentionally unsupported. |
+| Notification not appearing | Open Notification Tester → check diagnostics. Grant permission if needed, confirm app notifications/channel are enabled, then **Refresh status** and retry. |
+| Snackbar says alert not found | Create a test alert in Alert Simulator (or pick an existing alert chip) and use that ID. |
+| Snooze doesn't apply | Requires an existing alert ID; Test Snooze reports the resulting `snoozed_until` or failure. Check `adb logcat -s DevPortal SnoozeAlertReceiver`. |
+| Worker stays ENQUEUED | Constraints require network connected and battery not low. |
+| Export fails | Check available storage and MediaStore availability; error reason is shown in the snackbar. |
+| Onboarding reset doesn't show immediately | Cold start the app again; onboarding is resolved at launch. |
+| Cache clear disabled | No cached forecasts exist (count is 0). |
 
 ## Architecture
 
-### Technology Stack
+- **UI + logic:** Circuit `Screen`/`Presenter`/UI pattern with primitive, immutable `State` and event-driven actions. Each screen has a `@Preview` (light/dark) with sample state.
+- **Data access:** `DevToolsRepository` (implemented by `DevToolsRepositoryImpl`) is the single source of truth for dev-tools operations.
+- **Database file helper:** `DevToolsDatabaseHelper` resolves `APP_DATABASE_NAME` (`app.db`), reads size/mtime across WAL sidecars, checkpoints WAL, and exports via MediaStore.
+- **Shared UI:** `DevToolsUiUtils.kt` provides `DevToolsScaffold`, `ConfirmActionDialog`, `DataPreviewDialog`, `InfoRow`, `AlertCategoryDropdown`, formatters, and key masking.
+- **No schema change:** test-data reset relies on the fact that the portal only ships in internal debug builds; `AlertHistory` keeps its original schema (`alert_id = null` for generated history already avoids FK failures without a migration).
+- **Isolation:** all portal code lives in `app/src/internal/java/.../ui/devtools/`; `prod` only has a no-op navigation stub.
 
-**UI Framework:**
-- **Jetpack Compose**: Modern declarative UI
-- **Material 3**: Latest Material Design components
-- **Circuit**: Unidirectional Data Flow architecture by Slack
-
-**Architecture Pattern:**
-- **Circuit Presenter**: Business logic and state management
-- **Circuit UI**: Pure presentational Compose functions
-- **Metro DI**: A multiplatform, compile-time dependency injection framework for Kotlin
-
-**Data Layer:**
-- **Room DAOs**: Direct database access (Alert, AlertHistory, City, CityForecast)
-- **PreferencesManager**: DataStore-based preference management
-- **WorkManager**: Background job scheduling and execution
-
-### Code Organization
+### Code organization
 
 ```
 app/src/internal/java/dev/hossain/weatheralert/ui/devtools/
-├── DeveloperPortalScreen.kt      # Main portal hub with navigation
-├── AlertSimulatorScreen.kt       # Alert creation tool
-├── HistorySimulatorScreen.kt     # History generation tool
-├── NotificationTesterScreen.kt   # Notification testing tool
-├── WorkerTesterScreen.kt         # WorkManager testing tool
-├── DatabaseInspectorScreen.kt    # Database inspection tool
-└── StateManagementScreen.kt      # Preferences management tool
+├── DeveloperPortalScreen.kt        # Hub: build info, stats, grouped tools, cleanup
+├── AlertSimulatorScreen.kt         # Presets + custom builder + test alert list
+├── HistorySimulatorScreen.kt       # Templates + custom date-range generator + stats/cleanup
+├── NotificationTesterScreen.kt     # Diagnostics, test notifications, snooze verification
+├── WorkerTesterScreen.kt           # WorkManager Flow observation and controls
+├── DatabaseInspectorScreen.kt      # Stats, previews, copy path, export
+├── StateManagementScreen.kt        # Preference/API-key editors, cache, resets
+├── DevToolsRepository.kt           # Repository contract
+├── DevToolsRepositoryImpl.kt       # Repository implementation
+├── DevToolsDatabaseHelper.kt       # DB file info + WAL-safe MediaStore export
+├── DevToolsUiUtils.kt              # Shared UI components + formatters
+└── HistoryStats.kt                 # History statistics model
 ```
 
-### Circuit Pattern
+## Testing
 
-Each screen follows the same structure:
+- Repository tests: `app/src/testInternal/java/.../ui/devtools/DevToolsRepositoryTest.kt` (covers alerts, fresh-install history generation, history clearing, forecast cache, counts, and city search).
+- Utility tests: `DevToolsUiUtilsTest.kt` (masking, formatting, labels).
+- Migration coverage: `AppDatabaseMigrationTest` exercises the existing migration chain; no new migration is introduced by the portal.
 
-```kotlin
-@Parcelize
-data object ScreenName : Screen {
-    // UI State - data needed for rendering
-    data class State(
-        val data: SomeData,
-        val eventSink: (Event) -> Unit,
-    ) : CircuitUiState
-    
-    // User Events - actions from UI
-    sealed class Event : CircuitUiEvent {
-        data object SomeAction : Event()
-    }
-}
-
-// Presenter - handles business logic
-@AssistedInject
-class ScreenPresenter(
-    @Assisted private val navigator: Navigator,
-    private val someDao: SomeDao,
-) : Presenter<ScreenName.State> {
-    @Composable
-    override fun present(): ScreenName.State {
-        // Collect state, handle events
-        return ScreenName.State(data) { event ->
-            when (event) {
-                // Handle events
-            }
-        }
-    }
-}
-
-// UI - pure presentation
-@CircuitInject
-@Composable
-fun Screen(state: ScreenName.State) {
-    // Render UI using state
-}
-```
-
-### Dependency Injection
-
-**Metro DI Bindings:**
-- Screens automatically bound via `@CircuitInject` annotation
-- Presenters use `@AssistedInject` for factory creation
-- DAOs and managers injected directly
-- Everything scoped to `AppScope`
-
-**Example:**
-```kotlin
-@CircuitInject(ScreenName::class, AppScope::class)
-@AssistedFactory
-fun interface Factory {
-    fun create(navigator: Navigator): ScreenPresenter
-}
-```
-
-### Test Data Conventions
-
-**Marking Test Data:**
-- All simulated data prefixed with `[TEST]`
-- Applied to city names: `[TEST] Seattle`
-- Easy filtering in queries
-- Clear visual indication in UI
-
-**Data Generation:**
-- Random selection from realistic values
-- Distributed timestamps for history
-- Consistent test data across runs (where appropriate)
-- Realistic thresholds and forecast values
-
-## Development
-
-### Adding New Tools
-
-To add a new developer tool:
-
-1. **Create Screen File**: `NewToolScreen.kt` in `devtools/` package
-
-2. **Follow Circuit Pattern**:
-   ```kotlin
-   @Parcelize
-   data object NewToolScreen : Screen {
-       data class State(...) : CircuitUiState
-       sealed class Event : CircuitUiEvent { ... }
-   }
-   ```
-
-3. **Implement Presenter**:
-   ```kotlin
-   @AssistedInject
-   class NewToolPresenter(...) : Presenter<State> {
-       @Composable
-       override fun present(): State { ... }
-       
-       @CircuitInject(NewToolScreen::class, AppScope::class)
-       @AssistedFactory
-       fun interface Factory {
-           fun create(navigator: Navigator): NewToolPresenter
-       }
-   }
-   ```
-
-4. **Implement UI**:
-   ```kotlin
-   @OptIn(ExperimentalMaterial3Api::class)
-   @CircuitInject(NewToolScreen::class, AppScope::class)
-   @Composable
-   fun NewToolScreen(state: State) { ... }
-   ```
-
-5. **Add Navigation**: Update `DeveloperPortalScreen.kt`:
-   ```kotlin
-   sealed class Event : CircuitUiEvent {
-       // ... existing events
-       data object OpenNewTool : Event()
-   }
-   
-   // In eventSink handler
-   Event.OpenNewTool -> navigator.goTo(NewToolScreen)
-   ```
-
-6. **Add Tool Tile**: In `DeveloperPortalScreen.kt` UI:
-   ```kotlin
-   DeveloperToolCard(
-       title = "New Tool",
-       description = "What it does",
-       icon = "🔧",
-       onClick = { state.eventSink(Event.OpenNewTool) }
-   )
-   ```
-
-7. **Test**: Run internal build and verify navigation works
-
-### Code Quality Guidelines
-
-**Required:**
-- ✅ Follow Circuit + Metro DI patterns
-- ✅ Use Material 3 components
-- ✅ Handle errors gracefully with try-catch
-- ✅ Provide user feedback (Snackbars, dialogs)
-- ✅ Run on IO dispatcher for database operations
-- ✅ Add proper logging with `DevPortal` tag
-- ✅ Format code with kotlinter
-
-**Recommended:**
-- 📝 Add KDoc comments for public functions
-- 🧪 Write unit tests for complex logic
-- 🎨 Match existing UI patterns and styling
-- ♿ Add content descriptions for accessibility
-- 🔍 Log important actions and errors
-
-### Testing Developer Tools
-
-**Manual Testing:**
-1. Build internal debug variant
-2. Navigate to each tool
-3. Exercise all features and presets
-4. Verify data appears correctly in main app
-5. Test cleanup functions work
-6. Check error handling with invalid inputs
-
-**Automated Testing:**
-- Unit tests for presenters (state management logic)
-- Integration tests for DAO operations
-- UI tests for navigation (optional)
-- Use Truth assertions for readability
-
-**Coverage Goals:**
-- Repository operations: 80%+
-- Presenter logic: 60%+
-- Overall dev portal code: 50%+
-
-## Security Considerations
-
-**API Key Display:**
-- Keys always masked in UI (`****abc1`)
-- Only last 4 characters visible
-- Uses `PreferencesManager.savedApiKey()` which returns masked value
-- Never log full API keys
-
-**Database Export:**
-- Exported files contain full database including API keys
-- Stored in user-accessible Downloads folder
-- User responsible for exported file security
-- Consider this when exporting on shared devices
-
-**Test Data Isolation:**
-- Test data clearly marked with `[TEST]` prefix
-- Should be cleaned up before production
-- No production data affected by portal actions
-- Portal code not included in production builds
-
-## Future Enhancements
-
-**Potential Additions:**
-- 📊 Analytics event viewer
-- 🌐 Network inspector for API calls
-- 📸 Screenshot testing tool
-- 🔄 State restore from exported database
-- 📱 Device info display
-- 🎨 Theme switcher for UI testing
-- 📊 Crash report simulator
-- 🔐 Encrypted database viewer support
-
-**Improvements:**
-- Add forecast count accuracy (requires DAO enhancement)
-- Enable cache clearing (needs `deleteAllCityForecasts()` DAO method)
-- Add CSV export for history data
-- Implement state snapshots/restore
-- Add performance metrics dashboard
-
-## Resources
-
-### External Documentation
-- [Circuit Architecture](https://slackhq.github.io/circuit/) - UDF pattern by Slack
-- [Metro DI](https://github.com/square/metro) - A multiplatform, compile-time dependency injection framework for Kotlin
-- [Jetpack Compose](https://developer.android.com/jetpack/compose) - UI toolkit
-- [Room Database](https://developer.android.com/training/data-storage/room) - SQLite wrapper
-- [WorkManager](https://developer.android.com/topic/libraries/architecture/workmanager) - Background jobs
-
-### Internal Documentation
-- `README.md` - Main project documentation
-- `docs/METRO_DI_ARCHITECTURE.md` - Metro DI patterns used in app
-- `.github/copilot-instructions.md` - Coding standards and patterns
-
-### Useful Commands
 ```bash
-# Build internal debug variant
-./gradlew assembleInternalDebug
-
-# Run unit tests
-./gradlew testInternalDebugUnitTest
-
-# Format code
-./gradlew formatKotlin
-
-# Lint check
 ./gradlew lintKotlin
-
-# Generate coverage report
-./gradlew koverHtmlReportDebug
-
-# Install to device
-./gradlew installInternalDebug
+./gradlew :app:testInternalDebugUnitTest
+./gradlew :app:assembleInternalDebug
+./gradlew :app:assembleProdDebug
 ```
 
----
+## Security Notes
 
-**Questions or Issues?**
-- Check troubleshooting section above
-- Review code in `app/src/internal/java/dev/hossain/weatheralert/ui/devtools/`
-- Search logs with `adb logcat -s DevPortal`
-- Reach out to the development team
+- API keys are stored in DataStore preferences and only displayed masked (last 4 characters). They are **not** stored in the Room database, so exported database snapshots do not contain API keys.
+- Exported DB snapshots are written to shared Downloads (`Downloads/WeatherAlertDevTools/`) via MediaStore; treat them as debug artifacts and delete them after use.
+- Developer Portal code is not included in production builds.
 
-**Happy Testing! 🚀**
+## Follow-ups
+
+Future enhancement ideas (weather mocking, time travel/clock control, in-app log viewer, deep-link lab, scenario presets) are tracked in issue [#647](https://github.com/hossain-khan/android-weather-alert/issues/647).

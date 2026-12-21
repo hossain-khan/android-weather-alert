@@ -174,6 +174,8 @@ kover {
                     "*ComposableSingletons*",
                     // Compose-only screen file whose class name does not follow the *ScreenKt pattern
                     "*.ui.details.WeatherAlertDetailsKt*",
+                    // Developer Portal: internal debug-only tooling, not shipped in production builds
+                    "*.ui.devtools.*",
                     // Android UI entry points
                     "*Activity*",
                     "*Application*",
