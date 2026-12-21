@@ -22,6 +22,7 @@ import dev.hossain.weatheralert.test.RecordingAnalytics
 import dev.hossain.weatheralert.test.RecordingNavigator
 import dev.hossain.weatheralert.ui.addapikey.BringYourOwnApiKeyScreen
 import dev.hossain.weatheralert.ui.theme.WeatherAlertAppTheme
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -173,6 +174,105 @@ class CompareProvidersPresenterTest {
 
         assertThat(navigator.goToCalls)
             .containsExactly(BringYourOwnApiKeyScreen(weatherApiService = WeatherForecastService.WEATHER_API))
+    }
+
+    @Test
+    fun `stale retry result is discarded after clearing selected city`() {
+        val retryDeferred = CompletableDeferred<ApiResult<AppForecastData, Unit>>()
+        var attempt = 0
+        val repository =
+            FakeCompareWeatherRepository { service, _, _ ->
+                if (service == WeatherForecastService.OPEN_WEATHER_MAP) {
+                    attempt++
+                    if (attempt == 1) {
+                        ApiResult.httpFailure(500)
+                    } else {
+                        retryDeferred.await()
+                    }
+                } else {
+                    ApiResult.success(AppForecastData(hourlyPrecipitation = emptyList()))
+                }
+            }
+
+        present(
+            screen =
+                CompareProvidersScreen(
+                    cityId = 1L,
+                    cityName = "Toronto, Ontario, Canada",
+                    latitude = 43.65,
+                    longitude = -79.38,
+                ),
+            repository = repository,
+        )
+        awaitState {
+            !it.isComparing &&
+                it.providerResults[WeatherForecastService.OPEN_WEATHER_MAP] is CompareProvidersScreen.ProviderForecastResult.Error
+        }
+
+        send(CompareProvidersScreen.Event.RetryProvider(WeatherForecastService.OPEN_WEATHER_MAP))
+        awaitState {
+            it.providerResults[WeatherForecastService.OPEN_WEATHER_MAP] is CompareProvidersScreen.ProviderForecastResult.Loading
+        }
+
+        send(CompareProvidersScreen.Event.ClearSelectedCity)
+        awaitState { it.selectedCityName == null && it.providerResults.isEmpty() }
+
+        retryDeferred.complete(ApiResult.success(AppForecastData(latitude = 43.65, longitude = -79.38, hourlyPrecipitation = emptyList())))
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+
+        assertThat(state.providerResults).isEmpty()
+    }
+
+    @Test
+    fun `cancelling a previous comparison does not clear loading state of the new comparison`() {
+        val firstRunGate = CompletableDeferred<Unit>()
+        val secondRunDeferred = CompletableDeferred<ApiResult<AppForecastData, Unit>>()
+        var callCount = 0
+        val repository =
+            FakeCompareWeatherRepository { service, _, _ ->
+                if (service == WeatherForecastService.OPEN_WEATHER_MAP) {
+                    val currentCall = ++callCount
+                    if (currentCall == 1) {
+                        try {
+                            firstRunGate.await()
+                        } finally {
+                            // Wait briefly during cancellation path to simulate an old job finishing after restart.
+                        }
+                        ApiResult.success(AppForecastData(latitude = 1.0, longitude = 1.0, hourlyPrecipitation = emptyList()))
+                    } else {
+                        secondRunDeferred.await()
+                    }
+                } else {
+                    ApiResult.success(AppForecastData(hourlyPrecipitation = emptyList()))
+                }
+            }
+
+        present(
+            screen =
+                CompareProvidersScreen(
+                    cityId = 1L,
+                    cityName = "Toronto, Ontario, Canada",
+                    latitude = 43.65,
+                    longitude = -79.38,
+                ),
+            repository = repository,
+        )
+        awaitState { it.isComparing }
+
+        send(CompareProvidersScreen.Event.Refresh)
+        firstRunGate.complete(Unit)
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+
+        assertThat(state.isComparing).isTrue()
+
+        secondRunDeferred.complete(
+            ApiResult.success(AppForecastData(latitude = 43.65, longitude = -79.38, hourlyPrecipitation = emptyList())),
+        )
+        awaitState { !it.isComparing }
     }
 
     @Test

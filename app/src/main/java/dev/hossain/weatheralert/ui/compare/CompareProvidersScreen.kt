@@ -46,6 +46,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -194,37 +195,62 @@ class CompareProvidersPresenter
             }
             var isComparing by remember { mutableStateOf(false) }
             var snackbarData: SnackbarData? by remember { mutableStateOf(null) }
+            var comparisonGeneration by remember { mutableIntStateOf(0) }
             var compareJob by remember { mutableStateOf<Job?>(null) }
+            val retryJobs = remember { mutableMapOf<WeatherForecastService, Job>() }
+
+            fun cancelActiveRequests() {
+                comparisonGeneration++
+                compareJob?.cancel()
+                compareJob = null
+                retryJobs.values.forEach { it.cancel() }
+                retryJobs.clear()
+            }
 
             fun fetchProviderResult(
                 service: WeatherForecastService,
                 latitude: Double,
                 longitude: Double,
-            ) = scope.launch {
+            ) {
+                val generation = comparisonGeneration
+                retryJobs.remove(service)?.cancel()
                 providerResults =
                     providerResults + (service to CompareProvidersScreen.ProviderForecastResult.Loading)
-                val result =
-                    try {
-                        weatherRepository.getForecastForService(
-                            weatherForecastService = service,
-                            latitude = latitude,
-                            longitude = longitude,
-                        )
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (error: Exception) {
-                        Timber.e(error, "Unexpected error comparing forecast for %s", service)
-                        ApiResult.unknownFailure(error)
+                val job =
+                    scope.launch {
+                        try {
+                            val result =
+                                try {
+                                    weatherRepository.getForecastForService(
+                                        weatherForecastService = service,
+                                        latitude = latitude,
+                                        longitude = longitude,
+                                    )
+                                } catch (error: CancellationException) {
+                                    throw error
+                                } catch (error: Exception) {
+                                    Timber.e(error, "Unexpected error comparing forecast for %s", service)
+                                    ApiResult.unknownFailure(error)
+                                }
+                            if (generation == comparisonGeneration) {
+                                val mapped = mapApiResultToUiResult(service, result)
+                                providerResults = providerResults + (service to mapped)
+                            }
+                        } finally {
+                            if (generation == comparisonGeneration) {
+                                retryJobs.remove(service)
+                            }
+                        }
                     }
-                val mapped = mapApiResultToUiResult(service, result)
-                providerResults = providerResults + (service to mapped)
+                retryJobs[service] = job
             }
 
             fun startComparison(
                 latitude: Double,
                 longitude: Double,
             ) {
-                compareJob?.cancel()
+                cancelActiveRequests()
+                val generation = comparisonGeneration
                 isComparing = true
                 providerResults =
                     enabledServices.associateWith { CompareProvidersScreen.ProviderForecastResult.Loading }
@@ -248,13 +274,17 @@ class CompareProvidersPresenter
                                                     Timber.e(error, "Unexpected error comparing forecast for %s", service)
                                                     ApiResult.unknownFailure(error)
                                                 }
-                                            providerResults =
-                                                providerResults + (service to mapApiResultToUiResult(service, result))
+                                            if (generation == comparisonGeneration) {
+                                                providerResults =
+                                                    providerResults + (service to mapApiResultToUiResult(service, result))
+                                            }
                                         }
                                     }.awaitAll()
                             }
                         } finally {
-                            isComparing = false
+                            if (generation == comparisonGeneration) {
+                                isComparing = false
+                            }
                         }
                     }
             }
@@ -322,7 +352,7 @@ class CompareProvidersPresenter
                     }
 
                     CompareProvidersScreen.Event.ClearSelectedCity -> {
-                        compareJob?.cancel()
+                        cancelActiveRequests()
                         isComparing = false
                         selectedCityName = null
                         selectedLatitude = null
