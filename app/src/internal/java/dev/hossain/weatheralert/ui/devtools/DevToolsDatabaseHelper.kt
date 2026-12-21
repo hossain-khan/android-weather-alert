@@ -71,7 +71,7 @@ class DevToolsDatabaseHelper
                     path = dbFile.absolutePath,
                     exists = dbFile.exists(),
                     sizeBytes = files.sumOf { it.length() },
-                    lastModified = listOf(dbFile, walFile).filter { it.exists() }.maxOfOrNull { it.lastModified() } ?: 0L,
+                    lastModified = files.maxOfOrNull { it.lastModified() } ?: 0L,
                 )
             }
 
@@ -134,17 +134,18 @@ class DevToolsDatabaseHelper
             }
 
         private fun checkpointWal() {
-            try {
-                database.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        Timber.tag("DevPortal").d(
-                            "WAL checkpoint completed: busy=${cursor.getInt(0)}, log=${cursor.getInt(1)}, checkpointed=${cursor.getInt(2)}",
-                        )
-                    }
+            database.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").use { cursor ->
+                check(cursor.moveToFirst()) { "WAL checkpoint returned no result" }
+                val busy = cursor.getInt(0)
+                val log = cursor.getInt(1)
+                val checkpointed = cursor.getInt(2)
+                Timber.tag("DevPortal").d(
+                    "WAL checkpoint completed: busy=$busy, log=$log, checkpointed=$checkpointed",
+                )
+                check(busy == 0) {
+                    "WAL checkpoint could not complete (busy=$busy, log=$log, checkpointed=$checkpointed); " +
+                        "refusing to export a potentially inconsistent database snapshot"
                 }
-            } catch (e: Exception) {
-                // Export can still proceed with the main DB file; log and continue.
-                Timber.tag("DevPortal").w(e, "WAL checkpoint failed; exporting main database file as-is")
             }
         }
     }

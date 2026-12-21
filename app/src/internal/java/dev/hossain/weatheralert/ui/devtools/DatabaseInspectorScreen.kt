@@ -179,7 +179,7 @@ class DatabaseInspectorPresenter
                             runCatching {
                                 repository.getAllAlerts().take(20).map { userCityAlert ->
                                     val alert = userCityAlert.alert
-                                    val testTag = if (alert.notes.contains("[TEST]")) " [TEST]" else ""
+                                    val testTag = if (alert.notes.startsWith("[TEST]")) " [TEST]" else ""
                                     "#${alert.id} ${userCityAlert.city.cityName} • ${alertCategoryLabel(alert.alertCategory)} • " +
                                         "${alert.threshold}mm$testTag"
                                 }

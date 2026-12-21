@@ -148,6 +148,40 @@ class DevToolsRepositoryTest {
         }
 
     @Test
+    fun `test alert helpers consistently require the TEST prefix`() =
+        runTest {
+            val city = createTestCity(id = 1, name = "Test City")
+            cityDao.insertCity(city)
+            repository.createTestAlert(1, WeatherAlertCategory.SNOW_FALL, 10f, "Actual test")
+            alertDao.insertAlert(
+                Alert(
+                    cityId = 1,
+                    alertCategory = WeatherAlertCategory.RAIN_FALL,
+                    threshold = 5f,
+                    notes = "Note mentioning [TEST] in the middle",
+                ),
+            )
+            alertDao.insertAlert(
+                Alert(
+                    cityId = 1,
+                    alertCategory = WeatherAlertCategory.SNOW_FALL,
+                    threshold = 5f,
+                    notes = "Regular alert",
+                ),
+            )
+
+            val testAlerts = repository.getTestAlerts()
+            assertThat(testAlerts.map { it.alert.notes }).containsExactly("[TEST] Actual test")
+            assertThat(repository.getTestAlertCount()).isEqualTo(1)
+
+            val deleted = repository.deleteAllTestAlerts()
+
+            assertThat(deleted).isEqualTo(1)
+            assertThat(alertDao.getAll().map { it.notes })
+                .containsExactly("Note mentioning [TEST] in the middle", "Regular alert")
+        }
+
+    @Test
     fun `getAllAlerts and getAlertById expose real and test alerts`() =
         runTest {
             val city = createTestCity(id = 1, name = "Test City")

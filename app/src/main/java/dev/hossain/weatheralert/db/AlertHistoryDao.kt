@@ -11,6 +11,9 @@ interface AlertHistoryDao {
     @Query("SELECT * FROM alert_history ORDER BY triggered_at DESC")
     suspend fun getAll(): List<AlertHistory>
 
+    @Query("SELECT * FROM alert_history ORDER BY triggered_at DESC LIMIT :limit")
+    suspend fun getRecent(limit: Int): List<AlertHistory>
+
     @Query(
         """
         SELECT * FROM alert_history 

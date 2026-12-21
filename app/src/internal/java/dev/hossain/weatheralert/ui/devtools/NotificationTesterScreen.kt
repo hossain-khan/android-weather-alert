@@ -156,8 +156,10 @@ class NotificationTesterPresenter
                 messageId++
             }
 
-            fun refreshDiagnostics() {
-                diagnostics = computeNotificationDiagnostics(context)
+            fun refreshDiagnostics(): NotificationDiagnostics {
+                val current = computeNotificationDiagnostics(context)
+                diagnostics = current
+                return current
             }
 
             LaunchedImpressionEffect {
@@ -185,18 +187,26 @@ class NotificationTesterPresenter
             }
 
             fun ensureNotificationReady(): Boolean {
-                refreshDiagnostics()
-                if (!diagnostics.permissionGranted) {
+                var current = refreshDiagnostics()
+                if (!current.permissionGranted) {
                     postMessage("Notification permission is not granted. Tap 'Request permission' first.")
                     return false
                 }
-                if (!diagnostics.notificationsEnabled) {
+                if (!current.notificationsEnabled) {
                     postMessage("Notifications are disabled for this app in system settings.")
                     return false
                 }
-                if (!diagnostics.channelExists) {
+                if (!current.channelExists) {
                     createAppNotificationChannel(context)
-                    refreshDiagnostics()
+                    current = refreshDiagnostics()
+                }
+                if (!current.channelExists) {
+                    postMessage("Alert notification channel is missing. Open notification settings.")
+                    return false
+                }
+                if (current.channelImportance == NotificationManager.IMPORTANCE_NONE) {
+                    postMessage("Alert notification channel is blocked. Enable it in notification settings.")
+                    return false
                 }
                 return true
             }
@@ -526,16 +536,26 @@ private fun NotificationDiagnosticsCard(
                 value = if (diagnostics.notificationsEnabled) "Enabled" else "Disabled",
                 isOk = diagnostics.notificationsEnabled,
             )
+            val channelBlocked =
+                diagnostics.channelExists && diagnostics.channelImportance == NotificationManager.IMPORTANCE_NONE
             DiagnosticStatusRow(
                 label = "Alert channel",
                 value =
-                    if (diagnostics.channelExists) {
-                        "Present (${diagnostics.channelImportanceLabel})"
-                    } else {
-                        "Not created"
+                    when {
+                        !diagnostics.channelExists -> "Not created"
+                        channelBlocked -> "Blocked"
+                        else -> "Present (${diagnostics.channelImportanceLabel})"
                     },
-                isOk = diagnostics.channelExists,
+                isOk = diagnostics.channelExists && !channelBlocked,
             )
+
+            if (channelBlocked) {
+                Text(
+                    text = "The alert notification channel is blocked in system settings. Re-enable it before testing notifications.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
 
             if (!diagnostics.permissionGranted) {
                 Text(

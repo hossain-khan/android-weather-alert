@@ -75,7 +75,7 @@ class DevToolsRepositoryImpl
 
         override suspend fun getTestAlerts(): List<UserCityAlert> {
             val allAlerts = alertDao.getAllAlertsWithCities()
-            val testAlerts = allAlerts.filter { it.alert.notes.contains(TEST_PREFIX) }
+            val testAlerts = allAlerts.filter { it.alert.notes.startsWith(TEST_PREFIX) }
             Timber.tag("DevPortal").d("Found ${testAlerts.size} test alerts out of ${allAlerts.size} total alerts")
             return testAlerts
         }
@@ -166,7 +166,7 @@ class DevToolsRepositoryImpl
 
         override suspend fun getRecentHistory(limit: Int): List<AlertHistory> {
             require(limit > 0) { "Limit must be positive" }
-            return alertHistoryDao.getAll().take(limit)
+            return alertHistoryDao.getRecent(limit)
         }
 
         override suspend fun clearAllHistory(): Int {

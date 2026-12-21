@@ -391,6 +391,7 @@ private fun AlertSimulatorContent(
     modifier: Modifier = Modifier,
 ) {
     var showDeleteAllDialog by remember { mutableStateOf(false) }
+    var pendingDeleteAlert by remember { mutableStateOf<TestAlertItem?>(null) }
 
     Column(
         modifier =
@@ -416,7 +417,7 @@ private fun AlertSimulatorContent(
 
         ExistingTestAlertsCard(
             testAlerts = state.testAlerts,
-            onDeleteClick = { alert -> state.eventSink(AlertSimulatorScreen.Event.DeleteAlert(alert.id)) },
+            onDeleteClick = { alert -> pendingDeleteAlert = alert },
             onDeleteAllClick = { showDeleteAllDialog = true },
         )
     }
@@ -431,6 +432,21 @@ private fun AlertSimulatorContent(
                 state.eventSink(AlertSimulatorScreen.Event.DeleteAllTestAlerts)
             },
             onDismiss = { showDeleteAllDialog = false },
+        )
+    }
+
+    pendingDeleteAlert?.let { alert ->
+        ConfirmActionDialog(
+            title = "Delete test alert?",
+            message =
+                "Delete test alert #${alert.id} for ${alert.cityName} " +
+                    "(${alertCategoryLabel(alert.category)}, ${alert.threshold}mm)?",
+            confirmLabel = "Delete",
+            onConfirm = {
+                pendingDeleteAlert = null
+                state.eventSink(AlertSimulatorScreen.Event.DeleteAlert(alert.id))
+            },
+            onDismiss = { pendingDeleteAlert = null },
         )
     }
 }
