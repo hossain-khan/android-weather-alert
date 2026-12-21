@@ -17,6 +17,7 @@ import dev.hossain.weatheralert.db.City
 import dev.hossain.weatheralert.db.CityForecast
 import dev.hossain.weatheralert.test.RecordingAnalytics
 import dev.hossain.weatheralert.test.RecordingNavigator
+import dev.hossain.weatheralert.ui.compare.CompareProvidersScreen
 import dev.hossain.weatheralert.ui.theme.WeatherAlertAppTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
@@ -155,6 +156,22 @@ class WeatherAlertDetailsPresenterTest {
     }
 
     @Test
+    fun `compare providers opens the comparison screen with pre-filled city`() {
+        val alertId = seedAlert()
+        present(alertId = alertId)
+        awaitState { it.cityInfo != null }
+
+        send(WeatherAlertDetailsScreen.Event.CompareProviders)
+
+        assertThat(navigator.goToCalls).hasSize(1)
+        val target = navigator.goToCalls.single() as CompareProvidersScreen
+        assertThat(target.cityId).isEqualTo(1L)
+        assertThat(target.cityName).contains("Toronto")
+        assertThat(target.latitude).isEqualTo(state.cityInfo!!.lat)
+        assertThat(target.longitude).isEqualTo(state.cityInfo!!.lng)
+    }
+
+    @Test
     fun `clearing snooze after the alert was deleted shows not-found state`() {
         val alertId = seedAlert(snoozedUntil = System.currentTimeMillis() + 60_000)
         present(alertId = alertId)
@@ -252,6 +269,12 @@ class WeatherAlertDetailsPresenterTest {
             skipCache: Boolean,
         ): ApiResult<AppForecastData, Unit> = result
 
+        override suspend fun getForecastForService(
+            weatherForecastService: WeatherForecastService,
+            latitude: Double,
+            longitude: Double,
+        ): ApiResult<AppForecastData, Unit> = error("Not used by these tests")
+
         override suspend fun isValidApiKey(
             weatherForecastService: WeatherForecastService,
             apiKey: String,
@@ -265,6 +288,12 @@ class WeatherAlertDetailsPresenterTest {
             latitude: Double,
             longitude: Double,
             skipCache: Boolean,
+        ): ApiResult<AppForecastData, Unit> = error("Not used by these tests")
+
+        override suspend fun getForecastForService(
+            weatherForecastService: WeatherForecastService,
+            latitude: Double,
+            longitude: Double,
         ): ApiResult<AppForecastData, Unit> = error("Not used by these tests")
 
         override suspend fun isValidApiKey(

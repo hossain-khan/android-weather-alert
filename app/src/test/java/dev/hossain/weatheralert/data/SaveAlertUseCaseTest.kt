@@ -202,6 +202,12 @@ class SaveAlertUseCaseTest {
                         return ApiResult.unknownFailure(CancellationException("swallowed"))
                     }
 
+                    override suspend fun getForecastForService(
+                        weatherForecastService: WeatherForecastService,
+                        latitude: Double,
+                        longitude: Double,
+                    ): ApiResult<AppForecastData, Unit> = error("Not used")
+
                     override suspend fun isValidApiKey(
                         weatherForecastService: WeatherForecastService,
                         apiKey: String,
@@ -271,6 +277,12 @@ private class FakeWeatherRepository(
         error?.let { throw it }
         return requireNotNull(result)
     }
+
+    override suspend fun getForecastForService(
+        weatherForecastService: WeatherForecastService,
+        latitude: Double,
+        longitude: Double,
+    ): ApiResult<AppForecastData, Unit> = error("Not used")
 
     override suspend fun isValidApiKey(
         weatherForecastService: WeatherForecastService,

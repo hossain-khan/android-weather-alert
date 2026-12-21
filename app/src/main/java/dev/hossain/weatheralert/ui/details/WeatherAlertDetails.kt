@@ -40,6 +40,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -86,6 +87,7 @@ import dev.hossain.weatheralert.db.City
 import dev.hossain.weatheralert.db.CityForecast
 import dev.hossain.weatheralert.db.CityForecastDao
 import dev.hossain.weatheralert.db.UserCityAlert
+import dev.hossain.weatheralert.ui.compare.CompareProvidersScreen
 import dev.hossain.weatheralert.ui.serviceConfig
 import dev.hossain.weatheralert.ui.theme.WeatherAlertAppTheme
 import dev.hossain.weatheralert.ui.theme.dimensions
@@ -140,6 +142,8 @@ data class WeatherAlertDetailsScreen(
         data object GoBack : Event
 
         data object ClearSnooze : Event
+
+        data object CompareProviders : Event
     }
 }
 
@@ -279,6 +283,25 @@ class WeatherAlertDetailsPresenter
                             }
                         }
                     }
+
+                    WeatherAlertDetailsScreen.Event.CompareProviders -> {
+                        val city = alertCity
+                        if (city != null) {
+                            navigator.goTo(
+                                CompareProvidersScreen(
+                                    cityId = city.id,
+                                    cityName =
+                                        if (city.provStateName.isNullOrBlank()) {
+                                            "${city.cityName}, ${city.country}"
+                                        } else {
+                                            "${city.cityName}, ${city.provStateName}, ${city.country}"
+                                        },
+                                    latitude = city.lat,
+                                    longitude = city.lng,
+                                ),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -384,7 +407,14 @@ fun WeatherAlertDetailsScreen(
                     item { WeatherAlertForecastUi(alert = alert, forecast = cityForecast) }
                     item { WeatherAlertNoteUi(state = state) }
                     item { WeatherAlertUpdateOnUi(forecast = cityForecast) }
-                    item { WeatherForecastSourceUi(forecastSourceService = cityForecast.forecastSourceService) }
+                    item {
+                        WeatherForecastSourceUi(
+                            forecastSourceService = cityForecast.forecastSourceService,
+                            onCompareClicked = {
+                                state.eventSink(WeatherAlertDetailsScreen.Event.CompareProviders)
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -876,6 +906,7 @@ fun WeatherAlertUpdateOnUi(
 @Composable
 fun WeatherForecastSourceUi(
     forecastSourceService: WeatherForecastService,
+    onCompareClicked: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val serviceConfig = forecastSourceService.serviceConfig()
@@ -884,11 +915,20 @@ fun WeatherForecastSourceUi(
             modifier
                 .fillMaxWidth(),
     ) {
-        Text(
-            text = "Forecast Data Source",
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(bottom = 8.dp, top = 4.dp),
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "Forecast Data Source",
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.padding(bottom = 8.dp, top = 4.dp),
+            )
+            TextButton(onClick = onCompareClicked) {
+                Text("Compare")
+            }
+        }
         Card(
             modifier = modifier.fillMaxWidth(),
         ) {
