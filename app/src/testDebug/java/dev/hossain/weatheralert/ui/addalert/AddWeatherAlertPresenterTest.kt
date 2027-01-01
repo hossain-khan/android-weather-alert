@@ -219,14 +219,33 @@ class AddWeatherAlertPresenterTest {
     }
 
     @Test
-    fun `navigation events go back and open settings`() {
+    fun `navigation events go back and open settings from service picker`() {
         present(ScriptedRepository(ApiResult.success(AppForecastData(hourlyPrecipitation = emptyList()))))
 
         send(AddNewWeatherAlertScreen.Event.ForecastServiceIconClicked)
+        awaitState { it.showServicePickerSheet }
+
+        send(AddNewWeatherAlertScreen.Event.OpenSettingsFromPicker)
+        awaitState { !it.showServicePickerSheet }
+
         send(AddNewWeatherAlertScreen.Event.GoBack)
 
         assertThat(navigator.goToCalls).containsExactly(UserSettingsScreen)
         assertThat(navigator.popCalls).hasSize(1)
+    }
+
+    @Test
+    fun `selecting a service from picker closes sheet and updates preference`() {
+        present(ScriptedRepository(ApiResult.success(AppForecastData(hourlyPrecipitation = emptyList()))))
+        awaitState { it.selectedApiService == WeatherForecastService.WEATHER_API }
+
+        send(AddNewWeatherAlertScreen.Event.ForecastServiceIconClicked)
+        awaitState { it.showServicePickerSheet }
+
+        send(AddNewWeatherAlertScreen.Event.ForecastServiceSelected(WeatherForecastService.VISUAL_CROSSING))
+        awaitState {
+            !it.showServicePickerSheet && it.selectedApiService == WeatherForecastService.VISUAL_CROSSING
+        }
     }
 
     private fun selectCityAndSave() {
