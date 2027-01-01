@@ -16,6 +16,12 @@
 * Update libraries and dependencies to latest available versions
 * Minor bug fixes and stability improvements
 
+## Weather Alert v2.22
+
+### What's new
+* Enabled R8 code optimization, obfuscation, and resource shrinking for release builds—reducing uncompressed DEX size by ~85% (38.6 MB → 5.82 MB) and significantly improving app size and memory usage.
+* Added Crashlytics deobfuscation mapping support and targeted keep rules to ensure reliable network parsing and offline forecast caching.
+
 ## Weather Alert v2.21.1
 
 ### What's new
