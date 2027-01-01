@@ -16,6 +16,13 @@
 * Update libraries and dependencies to latest available versions
 * Minor bug fixes and stability improvements
 
+## Weather Alert v2.21
+
+### What's new
+* Added **Visual Crossing** as a new global weather forecast provider with hourly rain and snow forecasts, light/dark mode logo support, side-by-side comparison, and custom API key support.
+* Improved the **Forecast data source** selector on **Configure Alerts** with a full-width Material 3 card and an inline bottom-sheet picker so you can switch weather providers without leaving the form.
+* Developer Portal reliability, UX, and documentation improvements, plus higher automated test coverage gates.
+
 ## Weather Alert v2.20
 
 ### What's new
