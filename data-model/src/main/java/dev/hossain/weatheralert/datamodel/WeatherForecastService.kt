@@ -58,4 +58,12 @@ enum class WeatherForecastService(
     WEATHER_API(
         requiresApiKey = true,
     ),
+
+    /**
+     * Visual Crossing Timeline Weather API for weather forecast.
+     * - https://www.visualcrossing.com/resources/documentation/weather-api/timeline-weather-api/
+     */
+    VISUAL_CROSSING(
+        requiresApiKey = true,
+    ),
 }

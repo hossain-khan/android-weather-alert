@@ -56,6 +56,11 @@ object UserPreferences {
     val weatherApiServiceApiKey = stringPreferencesKey("weather_api_service_api_key")
 
     /**
+     * Preference key for Visual Crossing weather service API key provided by user.
+     */
+    val visualCrossingServiceApiKey = stringPreferencesKey("visual_crossing_service_api_key")
+
+    /**
      * Key for storing user preferred weather service provider.
      */
     val preferredWeatherServiceKey = stringPreferencesKey("user_preferred_weather_service_key")

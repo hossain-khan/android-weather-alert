@@ -67,6 +67,11 @@ class ApiKeyProviderImpl
                     // Bundled key by default; users can add their own when it is rate limited.
                     preferencesManager.userApiKey(weatherForecastService).firstOrNull() ?: BuildConfig.WEATHERAPI_API_KEY
                 }
+
+                WeatherForecastService.VISUAL_CROSSING -> {
+                    // Check if user has provided their own API key.
+                    preferencesManager.userApiKey(weatherForecastService).firstOrNull() ?: BuildConfig.VISUAL_CROSSING_API_KEY
+                }
             }
 
         override fun isValidKey(
@@ -91,6 +96,11 @@ class ApiKeyProviderImpl
                     // WeatherAPI keys are 32 hexadecimal characters.
                     apiKey.matches(Regex("^[a-fA-F0-9]{32}$"))
                 }
+
+                WeatherForecastService.VISUAL_CROSSING -> {
+                    // Visual Crossing API keys are typically 25 alphanumeric characters.
+                    apiKey.matches(Regex("^[A-Za-z0-9]{20,32}$"))
+                }
             }
 
         override suspend fun hasUserProvidedApiKey(weatherApiService: WeatherForecastService): Boolean {
@@ -101,6 +111,7 @@ class ApiKeyProviderImpl
                 WeatherForecastService.TOMORROW_IO -> apiKey.isNotEmpty() && apiKey != BuildConfig.TOMORROW_IO_API_KEY
                 WeatherForecastService.OPEN_METEO -> false
                 WeatherForecastService.WEATHER_API -> apiKey.isNotEmpty() && apiKey != BuildConfig.WEATHERAPI_API_KEY
+                WeatherForecastService.VISUAL_CROSSING -> apiKey.isNotEmpty() && apiKey != BuildConfig.VISUAL_CROSSING_API_KEY
             }
         }
     }

@@ -2,6 +2,7 @@ package dev.hossain.weatheralert.di
 
 import android.content.Context
 import com.openmeteo.api.OpenMeteoService
+import com.visualcrossing.api.VisualCrossingService
 import com.weatherapi.api.WeatherApiService
 import dev.hossain.weatheralert.data.ActiveWeatherService
 import dev.hossain.weatheralert.data.ApiKeyProvider
@@ -40,6 +41,7 @@ internal interface RepositoryTestGraph {
     val tomorrowIoService: TomorrowIoService
     val openMeteoService: OpenMeteoService
     val weatherApiService: WeatherApiService
+    val visualCrossingService: VisualCrossingService
 
     @DependencyGraph.Factory
     fun interface Factory {

@@ -81,6 +81,7 @@ import com.slack.circuit.runtime.presenter.Presenter
 import com.slack.circuit.runtime.screen.Screen
 import com.slack.circuitx.effects.LaunchedImpressionEffect
 import com.slack.eithernet.ApiResult
+import com.visualcrossing.api.VisualCrossingService
 import com.weatherapi.api.WeatherApiService
 import dev.hossain.weatheralert.R
 import dev.hossain.weatheralert.data.DEFAULT_RAIN_THRESHOLD
@@ -801,6 +802,11 @@ internal fun isApiKeyRecoverableHttpFailure(
         WeatherForecastService.WEATHER_API -> {
             code == WeatherApiService.ERROR_HTTP_UNAUTHORIZED ||
                 code == WeatherApiService.ERROR_HTTP_FORBIDDEN
+        }
+
+        WeatherForecastService.VISUAL_CROSSING -> {
+            code == VisualCrossingService.ERROR_HTTP_UNAUTHORIZED ||
+                code == VisualCrossingService.ERROR_HTTP_TOO_MANY_REQUESTS
         }
 
         WeatherForecastService.OPEN_METEO, null -> {

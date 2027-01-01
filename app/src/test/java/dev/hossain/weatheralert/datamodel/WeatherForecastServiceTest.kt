@@ -29,6 +29,11 @@ class WeatherForecastServiceTest {
     }
 
     @Test
+    fun `VISUAL_CROSSING requiresApiKey is true`() {
+        assertThat(WeatherForecastService.VISUAL_CROSSING.requiresApiKey).isTrue()
+    }
+
+    @Test
     fun `OPEN_WEATHER_MAP isEnabled is true`() {
         assertThat(WeatherForecastService.OPEN_WEATHER_MAP.isEnabled).isTrue()
     }
@@ -44,8 +49,13 @@ class WeatherForecastServiceTest {
     }
 
     @Test
-    fun `WeatherForecastService has exactly four values`() {
-        assertThat(WeatherForecastService.entries).hasSize(4)
+    fun `VISUAL_CROSSING isEnabled is true`() {
+        assertThat(WeatherForecastService.VISUAL_CROSSING.isEnabled).isTrue()
+    }
+
+    @Test
+    fun `WeatherForecastService has exactly five values`() {
+        assertThat(WeatherForecastService.entries).hasSize(5)
     }
 
     @Test
@@ -55,15 +65,17 @@ class WeatherForecastServiceTest {
         assertThat(entries).contains(WeatherForecastService.TOMORROW_IO)
         assertThat(entries).contains(WeatherForecastService.OPEN_METEO)
         assertThat(entries).contains(WeatherForecastService.WEATHER_API)
+        assertThat(entries).contains(WeatherForecastService.VISUAL_CROSSING)
     }
 
     @Test
-    fun `services requiring API key are OPEN_WEATHER_MAP, TOMORROW_IO and WEATHER_API`() {
+    fun `services requiring API key are OPEN_WEATHER_MAP, TOMORROW_IO, WEATHER_API and VISUAL_CROSSING`() {
         val servicesRequiringKey = WeatherForecastService.entries.filter { it.requiresApiKey }
         assertThat(servicesRequiringKey).containsExactly(
             WeatherForecastService.OPEN_WEATHER_MAP,
             WeatherForecastService.TOMORROW_IO,
             WeatherForecastService.WEATHER_API,
+            WeatherForecastService.VISUAL_CROSSING,
         )
     }
 

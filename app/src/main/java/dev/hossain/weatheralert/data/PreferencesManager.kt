@@ -114,6 +114,7 @@ class PreferencesManager
                         WeatherForecastService.OPEN_WEATHER_MAP -> preferences[UserPreferences.openWeatherServiceApiKey]
                         WeatherForecastService.TOMORROW_IO -> preferences[UserPreferences.tomorrowIoServiceApiKey]
                         WeatherForecastService.WEATHER_API -> preferences[UserPreferences.weatherApiServiceApiKey]
+                        WeatherForecastService.VISUAL_CROSSING -> preferences[UserPreferences.visualCrossingServiceApiKey]
                         else -> throw IllegalStateException("No API key needed for $service")
                     }
                 }
@@ -127,6 +128,7 @@ class PreferencesManager
                     WeatherForecastService.OPEN_WEATHER_MAP -> preferences[UserPreferences.openWeatherServiceApiKey] = apiKey
                     WeatherForecastService.TOMORROW_IO -> preferences[UserPreferences.tomorrowIoServiceApiKey] = apiKey
                     WeatherForecastService.WEATHER_API -> preferences[UserPreferences.weatherApiServiceApiKey] = apiKey
+                    WeatherForecastService.VISUAL_CROSSING -> preferences[UserPreferences.visualCrossingServiceApiKey] = apiKey
                     else -> throw IllegalStateException("No API key needed for $service")
                 }
             }
@@ -140,6 +142,7 @@ class PreferencesManager
                 preferences.remove(UserPreferences.openWeatherServiceApiKey)
                 preferences.remove(UserPreferences.tomorrowIoServiceApiKey)
                 preferences.remove(UserPreferences.weatherApiServiceApiKey)
+                preferences.remove(UserPreferences.visualCrossingServiceApiKey)
             }
         }
 
@@ -163,6 +166,12 @@ class PreferencesManager
                 WeatherForecastService.WEATHER_API -> {
                     dataStore.edit { preferences: MutablePreferences ->
                         preferences.remove(UserPreferences.weatherApiServiceApiKey)
+                    }
+                }
+
+                WeatherForecastService.VISUAL_CROSSING -> {
+                    dataStore.edit { preferences: MutablePreferences ->
+                        preferences.remove(UserPreferences.visualCrossingServiceApiKey)
                     }
                 }
 
