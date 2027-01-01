@@ -32,10 +32,13 @@ Weather Alert is a simple, no-frills app designed to notify you when specific we
 <summary>🎨 Key App Features</summary>
 
 🌨 **Custom Alerts for Specific Weather Conditions:**  
-Set thresholds for snowfall or rainfall (e.g., 5cm snow, 10mm rain) and receive notifications only when they’re met.  
+Set thresholds for snowfall or rainfall (e.g., 20mm snow, 10mm rain) and receive notifications only when they’re met.  
 
 🌐 **Choose Your Data Source:**  
-Pick between **OpenWeatherMap**, **Tomorrow.io**, **OpenMeteo**, and **WeatherAPI** for reliable and accurate forecasts.  
+Pick between **OpenWeatherMap**, **Tomorrow.io**, **WeatherAPI**, and **Visual Crossing** for reliable and accurate forecasts (plus **Open-Meteo** in debug builds).  
+
+⚖️ **Compare Providers:**  
+Compare snow and rain forecasts side by side across all enabled providers for any city.  
 
 🔑 **Add Your Own API Key:**  
 Ensure uninterrupted service by using your own API key for weather data.  
@@ -45,6 +48,9 @@ Control how often the app checks for weather updates—every 6, 12, or 18 hours�
 
 📲 **Rich Notifications:**  
 Receive simple, clear notifications with all the details you need to take action.  
+
+🔕 **Snooze Alerts:**  
+Temporarily silence notifications for 1 day or 1 week directly from the notification.  
 
 🛠 **Minimalist Interface:**  
 Easily configure and view your alerts in a simple, intuitive tile-based design.  
@@ -120,6 +126,7 @@ flowchart TB
         API_TI[("Tomorrow.io")]
         API_OM[("Open-Meteo")]
         API_WA[("WeatherAPI")]
+        API_VC[("Visual Crossing")]
     end
 
     subgraph ServiceModule[":service - Weather Service Modules"]
@@ -128,6 +135,7 @@ flowchart TB
         Service_TI[":tomorrowio<br/>📦"]
         Service_OM[":openmeteo<br/>📦"]
         Service_WA[":weatherapi<br/>📦"]
+        Service_VC[":visualcrossing<br/>📦"]
     end
 
     subgraph DataModel[":data-model"]
@@ -159,18 +167,21 @@ flowchart TB
     API_TI -.->|"HTTP/REST"| Service_TI
     API_OM -.->|"HTTP/REST"| Service_OM
     API_WA -.->|"HTTP/REST"| Service_WA
+    API_VC -.->|"HTTP/REST"| Service_VC
 
     %% Module dependencies
     DTO -->|"provides models"| Service_OW
     DTO -->|"provides models"| Service_TI
     DTO -->|"provides models"| Service_OM
     DTO -->|"provides models"| Service_WA
+    DTO -->|"provides models"| Service_VC
     DTO -->|"provides models"| AppModule
 
     Service_OW -->|"forecast data"| Repo
     Service_TI -->|"forecast data"| Repo
     Service_OM -->|"forecast data"| Repo
     Service_WA -->|"forecast data"| Repo
+    Service_VC -->|"forecast data"| Repo
 
     %% Internal app connections
     Repo --> WorkManager
@@ -195,11 +206,13 @@ flowchart TB
     class API_TI external
     class API_OM external
     class API_WA external
+    class API_VC external
 
     class Service_OW service
     class Service_TI service
     class Service_OM service
     class Service_WA service
+    class Service_VC service
     class DTO service
 
     class Room data

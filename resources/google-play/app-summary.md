@@ -5,10 +5,10 @@ Weather Alert is a simple, no-frills app designed to notify you when specific we
 
 **Key Features:**  
 🌨 **Custom Alerts for Specific Weather Conditions:**  
-Set thresholds for snowfall or rainfall (e.g., 5cm snow, 10mm rain) and receive notifications only when they’re met.
+Set thresholds for snowfall or rainfall (e.g., 20mm snow, 10mm rain) and receive notifications only when they’re met.
 
 🌐 **Choose Your Data Source:**  
-Pick between **OpenWeatherMap**, **Tomorrow.io**, **OpenMeteo**, and **WeatherAPI** for reliable and accurate forecasts.
+Pick between **OpenWeatherMap**, **Tomorrow.io**, **WeatherAPI**, and **Visual Crossing** for reliable and accurate forecasts.
 
 🔑 **Add Your Own API Key:**  
 Ensure uninterrupted service by using your own API key for weather data.

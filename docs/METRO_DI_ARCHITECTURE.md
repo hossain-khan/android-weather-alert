@@ -51,6 +51,12 @@ service/weatherapi/
       ├── di/
       │   └── WeatherApiModule.kt       # Service-specific DI module
       └── WeatherApiService.kt           # Service interface
+
+service/visualcrossing/
+  └── com/visualcrossing/api/
+      ├── di/
+      │   └── VisualCrossingModule.kt   # Service-specific DI module
+      └── VisualCrossingService.kt       # Service interface
 ```
 
 ## Service Module Pattern

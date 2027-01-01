@@ -9,4 +9,5 @@ flowchart TD
     SERVICE -->|✔️ On| TI[Tomorrow.io]
     SERVICE -->|⚠️ Debug Only| OM[OpenMeteo]
     SERVICE -->|✔️ On| WA[WeatherAPI]
+    SERVICE -->|✔️ On| VC[Visual Crossing]
 ```
