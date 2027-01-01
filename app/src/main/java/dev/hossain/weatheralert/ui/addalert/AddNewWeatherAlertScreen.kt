@@ -8,27 +8,34 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,7 +46,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -48,9 +58,11 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -66,9 +78,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -122,6 +137,7 @@ data object AddNewWeatherAlertScreen : Screen {
         val isApiCallInProgress: Boolean,
         val reminderNotes: String = "",
         val snackbarData: SnackbarData? = null,
+        val showServicePickerSheet: Boolean = false,
         val eventSink: (Event) -> Unit,
     ) : CircuitUiState
 
@@ -155,6 +171,14 @@ data object AddNewWeatherAlertScreen : Screen {
         data object GoBack : Event
 
         data object ForecastServiceIconClicked : Event
+
+        data object DismissServicePickerSheet : Event
+
+        data class ForecastServiceSelected(
+            val service: WeatherForecastService,
+        ) : Event
+
+        data object OpenSettingsFromPicker : Event
     }
 }
 
@@ -178,6 +202,7 @@ class AddWeatherAlertPresenter
             var isApiCallInProgress by remember { mutableStateOf(false) }
             var selectedCity: City? by remember { mutableStateOf(null) }
             var selectedApiService by remember { mutableStateOf<WeatherForecastService?>(null) }
+            var showServicePickerSheet by remember { mutableStateOf(false) }
             var snackbarData: SnackbarData? by remember { mutableStateOf(null) }
             var searchQuery by remember { mutableStateOf("") }
             // Reminder notes are user input: they must survive recomposition (city search, threshold
@@ -212,6 +237,7 @@ class AddWeatherAlertPresenter
                 isApiCallInProgress = isApiCallInProgress,
                 reminderNotes = reminderNotes,
                 snackbarData = snackbarData,
+                showServicePickerSheet = showServicePickerSheet,
             ) { event ->
                 when (event) {
                     is AddNewWeatherAlertScreen.Event.RainThresholdChanged -> {
@@ -297,6 +323,23 @@ class AddWeatherAlertPresenter
                     }
 
                     AddNewWeatherAlertScreen.Event.ForecastServiceIconClicked -> {
+                        showServicePickerSheet = true
+                    }
+
+                    AddNewWeatherAlertScreen.Event.DismissServicePickerSheet -> {
+                        showServicePickerSheet = false
+                    }
+
+                    is AddNewWeatherAlertScreen.Event.ForecastServiceSelected -> {
+                        showServicePickerSheet = false
+                        selectedApiService = event.service
+                        scope.launch {
+                            preferencesManager.savePreferredWeatherService(event.service)
+                        }
+                    }
+
+                    AddNewWeatherAlertScreen.Event.OpenSettingsFromPicker -> {
+                        showServicePickerSheet = false
                         navigator.goTo(UserSettingsScreen)
                     }
                 }
@@ -428,6 +471,21 @@ fun AddNewWeatherAlertScreen(
 
             state.selectedApiService?.let {
                 CurrentApiServiceStateUi(it, state.eventSink)
+            }
+
+            if (state.showServicePickerSheet) {
+                ForecastServicePickerBottomSheet(
+                    selectedService = state.selectedApiService,
+                    onServiceSelected = { service ->
+                        state.eventSink(AddNewWeatherAlertScreen.Event.ForecastServiceSelected(service))
+                    },
+                    onOpenSettings = {
+                        state.eventSink(AddNewWeatherAlertScreen.Event.OpenSettingsFromPicker)
+                    },
+                    onDismiss = {
+                        state.eventSink(AddNewWeatherAlertScreen.Event.DismissServicePickerSheet)
+                    },
+                )
             }
 
             EditableCityInputDropdownMenu(
@@ -569,31 +627,185 @@ private fun CurrentApiServiceStateUi(
     modifier: Modifier = Modifier,
 ) {
     val serviceConfig = weatherForecastService.serviceConfig()
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier,
+    val shape = RoundedCornerShape(12.dp)
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .clickable(role = Role.Button) {
+                    eventSink(AddNewWeatherAlertScreen.Event.ForecastServiceIconClicked)
+                },
     ) {
-        Text("ℹ️ Forecast data source: ", style = MaterialTheme.typography.labelSmall)
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.clickable { eventSink(AddNewWeatherAlertScreen.Event.ForecastServiceIconClicked) },
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier =
+                Modifier
+                    .defaultMinSize(minHeight = 56.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            Image(
-                painter = painterResource(id = serviceConfig.logoResId),
-                modifier =
-                    Modifier
-                        .size(serviceConfig.logoWidth * 0.7f, serviceConfig.logoHeight * 0.7f),
-                contentDescription = "${serviceConfig.serviceName} logo",
-            )
-            Spacer(modifier = Modifier.size(6.dp))
-            Icon(
-                imageVector = Icons.Outlined.Edit,
-                contentDescription = "Edit forecast service",
-                tint = MaterialTheme.colorScheme.secondary.copy(alpha = 0.3f),
-                modifier =
-                    Modifier
-                        .size(14.dp),
-            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = "Forecast data source",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Image(
+                    painter = painterResource(id = serviceConfig.logoResId),
+                    contentDescription = "${serviceConfig.serviceName} logo",
+                    contentScale = ContentScale.Fit,
+                    alignment = Alignment.CenterStart,
+                    modifier =
+                        Modifier
+                            .height(22.dp)
+                            .widthIn(max = 140.dp),
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = "Change",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ForecastServicePickerBottomSheet(
+    selectedService: WeatherForecastService?,
+    onServiceSelected: (WeatherForecastService) -> Unit,
+    onOpenSettings: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val enabledServices = remember { WeatherForecastService.entries.filter { it.isEnabled } }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = MaterialTheme.dimensions.horizontalScreenPadding)
+                    .padding(bottom = 28.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "Forecast data source",
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                Text(
+                    text = "Choose which weather provider is used for forecasts and alerts.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                enabledServices.forEach { service ->
+                    val config = service.serviceConfig()
+                    val isSelected = service == selectedService
+                    val itemShape = RoundedCornerShape(12.dp)
+                    Surface(
+                        shape = itemShape,
+                        color =
+                            if (isSelected) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                        border =
+                            if (isSelected) {
+                                BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                            } else {
+                                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            },
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(itemShape)
+                                .selectable(
+                                    selected = isSelected,
+                                    role = Role.RadioButton,
+                                    onClick = { onServiceSelected(service) },
+                                ),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                        ) {
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = null,
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Image(
+                                    painter = painterResource(id = config.logoResId),
+                                    contentDescription = "${config.serviceName} logo",
+                                    contentScale = ContentScale.Fit,
+                                    alignment = Alignment.CenterStart,
+                                    modifier =
+                                        Modifier
+                                            .height(20.dp)
+                                            .widthIn(max = 132.dp),
+                                )
+                                Text(
+                                    text = config.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color =
+                                        if (isSelected) {
+                                            MaterialTheme.colorScheme.onSecondaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            OutlinedButton(
+                onClick = onOpenSettings,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Settings,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.size(8.dp))
+                Text("Manage API keys & settings")
+            }
         }
     }
 }
