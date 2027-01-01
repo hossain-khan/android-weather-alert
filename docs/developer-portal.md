@@ -126,11 +126,11 @@ The hub shows build info (version, commit hash, variant), current test-data coun
 - **Edit Preferences:**
   - Weather service dropdown (all enabled services; debug builds include Open-Meteo).
   - Update interval chips: 6 / 12 / 18 hours. Saving triggers the app's existing preference observer to reschedule WorkManager.
-- **API Keys:** rows for OpenWeatherMap, Tomorrow.io, and WeatherAPI:
+- **API Keys:** rows for OpenWeatherMap, Tomorrow.io, WeatherAPI, and Visual Crossing:
   - Shows masked key / "Not set".
   - **Set/Replace** opens a password-masked dialog; blank keys are rejected.
   - **Clear** (confirmed) removes a single provider key.
-  - **Clear All API Keys** (confirmed) removes all three.
+  - **Clear All API Keys** (confirmed) removes all four.
 - **Cache Management:** exact cached forecast count, Refresh, and **Clear Cache** (confirmed) which deletes all rows in `city_forecasts`.
 - **Reset Actions (all confirmed):**
   - Reset Onboarding (takes effect on next app launch)
