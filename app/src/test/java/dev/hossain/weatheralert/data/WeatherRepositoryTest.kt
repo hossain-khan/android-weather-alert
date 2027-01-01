@@ -7,6 +7,7 @@ import com.google.common.truth.Truth.assertThat
 import com.openmeteo.api.OpenMeteoService
 import com.openmeteo.api.model.OpenMeteoForecastResponse
 import com.slack.eithernet.ApiResult
+import com.visualcrossing.api.di.VisualCrossingModule
 import com.weatherapi.api.di.WeatherApiModule
 import dev.hossain.weatheralert.datamodel.AppForecastData
 import dev.hossain.weatheralert.datamodel.Rain
@@ -67,6 +68,7 @@ class WeatherRepositoryTest {
             OpenWeatherModule.openWeatherBaseUrl = mockWebServer.url("/")
             TomorrowIoModule.tomorrowIoBaseUrl = mockWebServer.url("/")
             WeatherApiModule.weatherApiBaseUrl = mockWebServer.url("/")
+            VisualCrossingModule.visualCrossingBaseUrl = mockWebServer.url("/")
 
             setUpDatabaseWithData()
 
@@ -87,6 +89,7 @@ class WeatherRepositoryTest {
             tomorrowIoService = graph.tomorrowIoService,
             openMeteoService = openMeteoService,
             weatherApiService = graph.weatherApiService,
+            visualCrossingService = graph.visualCrossingService,
             cityForecastDao = cityForecastDao,
             timeUtil = graph.timeUtil,
             activeWeatherService = graph.activeWeatherService,

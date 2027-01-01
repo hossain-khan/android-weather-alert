@@ -53,10 +53,12 @@ android {
         val openWeatherApiKey = localProperties?.getProperty("OPEN_WEATHER_API_KEY") ?: "MISSING-KEY"
         val tomorrowIoApiKey = localProperties?.getProperty("TOMORROW_IO_API_KEY") ?: "MISSING-KEY"
         val weatherapiApiKey = localProperties?.getProperty("WEATHERAPI_API_KEY") ?: "MISSING-KEY"
+        val visualCrossingApiKey = localProperties?.getProperty("VISUAL_CROSSING_API_KEY") ?: "MISSING-KEY"
 
         buildConfigField("String", "OPEN_WEATHER_API_KEY", "\"$openWeatherApiKey\"")
         buildConfigField("String", "TOMORROW_IO_API_KEY", "\"$tomorrowIoApiKey\"")
         buildConfigField("String", "WEATHERAPI_API_KEY", "\"$weatherapiApiKey\"")
+        buildConfigField("String", "VISUAL_CROSSING_API_KEY", "\"$visualCrossingApiKey\"")
 
         // Git commit hash to identify build source - using provider for configuration cache compatibility
         val gitHash = getGitCommitHash()
@@ -209,6 +211,7 @@ dependencies {
     implementation(project(":service:openweather"))
     implementation(project(":service:openmeteo"))
     implementation(project(":service:weatherapi"))
+    implementation(project(":service:visualcrossing"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.adaptive.android)

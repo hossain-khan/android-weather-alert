@@ -50,6 +50,19 @@ class ApiKeyRecoveryMappingTest {
     }
 
     @Test
+    fun `visual crossing unauthorized and rate limit failures are recoverable`() {
+        assertThat(
+            isApiKeyRecoverableHttpFailure(WeatherForecastService.VISUAL_CROSSING, code = 401),
+        ).isTrue()
+        assertThat(
+            isApiKeyRecoverableHttpFailure(WeatherForecastService.VISUAL_CROSSING, code = 429),
+        ).isTrue()
+        assertThat(
+            isApiKeyRecoverableHttpFailure(WeatherForecastService.VISUAL_CROSSING, code = 404),
+        ).isFalse()
+    }
+
+    @Test
     fun `open meteo and unknown services never route to the key flow`() {
         assertThat(
             isApiKeyRecoverableHttpFailure(WeatherForecastService.OPEN_METEO, code = 403),

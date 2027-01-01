@@ -97,6 +97,22 @@ class ApiKeyProviderTest {
         assertThat(apiKeyImpl.isValidKey(WeatherForecastService.WEATHER_API, "")).isFalse()
     }
 
+    // Visual Crossing key validation tests
+    @Test
+    fun isValidKey_returnsTrueForValidVisualCrossingKey() {
+        val validKey = "ABCDEFGHIJ1234567890KLMNO" // 25 alphanumeric chars
+        assertThat(apiKeyImpl.isValidKey(WeatherForecastService.VISUAL_CROSSING, validKey)).isTrue()
+    }
+
+    @Test
+    fun isValidKey_returnsFalseForInvalidVisualCrossingKey() {
+        assertThat(apiKeyImpl.isValidKey(WeatherForecastService.VISUAL_CROSSING, "short")).isFalse()
+        assertThat(apiKeyImpl.isValidKey(WeatherForecastService.VISUAL_CROSSING, "")).isFalse()
+        assertThat(
+            apiKeyImpl.isValidKey(WeatherForecastService.VISUAL_CROSSING, "ABCDEFGHIJ1234567890!@#$%"),
+        ).isFalse()
+    }
+
     // hasUserProvidedApiKey tests
     @Test
     fun hasUserProvidedApiKey_returnsTrueWhenUserProvidedOpenWeatherMapKey() =

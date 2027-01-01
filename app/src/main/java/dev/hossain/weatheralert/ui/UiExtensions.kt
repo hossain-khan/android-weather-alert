@@ -109,4 +109,21 @@ internal fun WeatherForecastService.serviceConfig(): WeatherServiceConfig =
                 apiServiceProductName = "WeatherAPI",
             )
         }
+
+        WeatherForecastService.VISUAL_CROSSING -> {
+            WeatherServiceConfig(
+                serviceName = "Visual Crossing",
+                logoResId = R.drawable.visual_crossing_logo,
+                logoWidth = 140.dp,
+                logoHeight = 25.dp,
+                description = "Reliable global API with hourly snow and rain forecasts. Free tier offers 1,000 records per day.",
+                apiServiceUrl = "https://www.visualcrossing.com/weather-api/",
+                apiServiceUrlLabel = "visualcrossing.com",
+                apiExhaustedMessage =
+                    "Unfortunately, the API key provided with the app has been exhausted.\n\n" +
+                        "To continue to use this app, you need to provide your own API key from Visual Crossing.",
+                apiFormatGuide = "API key should be 20 to 32 characters long and contain only letters and numbers.",
+                apiServiceProductName = "Timeline Weather API",
+            )
+        }
     }

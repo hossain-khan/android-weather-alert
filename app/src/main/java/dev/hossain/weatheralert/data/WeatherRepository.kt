@@ -4,6 +4,7 @@ import com.openmeteo.api.OpenMeteoService
 import com.openmeteo.api.model.OpenMeteoForecastResponse
 import com.slack.eithernet.ApiResult
 import com.slack.eithernet.exceptionOrNull
+import com.visualcrossing.api.VisualCrossingService
 import com.weatherapi.api.WeatherApiService
 import dev.hossain.weatheralert.datamodel.AppForecastData
 import dev.hossain.weatheralert.datamodel.Rain
@@ -69,9 +70,9 @@ interface WeatherRepository {
 }
 
 /**
- * Implementation of [WeatherRepository] that delegates to one of four supported
+ * Implementation of [WeatherRepository] that delegates to one of five supported
  * weather services: [OpenWeatherService], [TomorrowIoService], [OpenMeteoService],
- * or [WeatherApiService], based on the active service selection in [ActiveWeatherService].
+ * [WeatherApiService], or [VisualCrossingService], based on the active service selection in [ActiveWeatherService].
  * Forecast data is cached via [CityForecastDao] to avoid unnecessary network requests.
  */
 @ContributesBinding(AppScope::class)
@@ -83,6 +84,7 @@ class WeatherRepositoryImpl
         private val tomorrowIoService: TomorrowIoService,
         private val openMeteoService: OpenMeteoService,
         private val weatherApiService: WeatherApiService,
+        private val visualCrossingService: VisualCrossingService,
         private val cityForecastDao: CityForecastDao,
         private val timeUtil: TimeUtil,
         private val activeWeatherService: ActiveWeatherService,
@@ -223,6 +225,37 @@ class WeatherRepositoryImpl
                         }
                 }
 
+                WeatherForecastService.VISUAL_CROSSING -> {
+                    visualCrossingService
+                        .getForecastWeather(
+                            // Use New York City coordinates for basic API key validation.
+                            location = "40.7235827,-73.985626",
+                            apiKey = apiKey,
+                        ).let { apiResult ->
+                            return when (apiResult) {
+                                is ApiResult.Success -> {
+                                    ApiResult.success(true)
+                                }
+
+                                is ApiResult.Failure.ApiFailure -> {
+                                    ApiResult.apiFailure("Visual Crossing rejected the key or request")
+                                }
+
+                                is ApiResult.Failure.HttpFailure -> {
+                                    ApiResult.httpFailure(apiResult.code)
+                                }
+
+                                is ApiResult.Failure.NetworkFailure -> {
+                                    ApiResult.networkFailure(apiResult.error)
+                                }
+
+                                is ApiResult.Failure.UnknownFailure -> {
+                                    ApiResult.unknownFailure(apiResult.error)
+                                }
+                            }
+                        }
+                }
+
                 else -> {
                     throw IllegalStateException("No API key needed for $weatherForecastService")
                 }
@@ -287,6 +320,10 @@ class WeatherRepositoryImpl
 
                 WeatherForecastService.WEATHER_API -> {
                     fetchForecastUseWeatherApi(latitude = latitude, longitude = longitude)
+                }
+
+                WeatherForecastService.VISUAL_CROSSING -> {
+                    fetchForecastUseVisualCrossing(latitude = latitude, longitude = longitude)
                 }
             }
 
@@ -378,6 +415,30 @@ class WeatherRepositoryImpl
 
                 is ApiResult.Failure -> {
                     Timber.e(apiResult.exceptionOrNull(), "Failed to fetch WeatherAPI forecast data")
+                    apiResult
+                }
+            }
+        }
+
+        private suspend fun fetchForecastUseVisualCrossing(
+            latitude: Double,
+            longitude: Double,
+        ): ApiResult<AppForecastData, Unit> {
+            val apiResult =
+                visualCrossingService.getForecastWeather(
+                    location = "$latitude,$longitude",
+                    apiKey = apiKeyProvider.apiKey(WeatherForecastService.VISUAL_CROSSING),
+                )
+            return when (apiResult) {
+                is ApiResult.Success -> {
+                    val convertToForecastData =
+                        (apiResult.value as WeatherApiServiceResponse)
+                            .convertToForecastData(clockProvider.getClock())
+                    ApiResult.success(convertToForecastData)
+                }
+
+                is ApiResult.Failure -> {
+                    Timber.e(apiResult.exceptionOrNull(), "Failed to fetch Visual Crossing forecast data")
                     apiResult
                 }
             }

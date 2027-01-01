@@ -148,6 +148,9 @@ class StateManagementPresenter
             val weatherApiKey by preferencesManager.userApiKey(WeatherForecastService.WEATHER_API).collectAsState(
                 initial = null,
             )
+            val visualCrossingKey by preferencesManager.userApiKey(WeatherForecastService.VISUAL_CROSSING).collectAsState(
+                initial = null,
+            )
 
             var forecastCount by remember { mutableIntStateOf(0) }
             var message by remember { mutableStateOf<String?>(null) }
@@ -195,6 +198,13 @@ class StateManagementPresenter
                         requiresApiKey = true,
                         maskedValue = maskApiKey(weatherApiKey ?: ""),
                         isSet = !weatherApiKey.isNullOrBlank(),
+                    ),
+                    ApiKeyStatus(
+                        service = WeatherForecastService.VISUAL_CROSSING,
+                        label = weatherServiceDisplayName(WeatherForecastService.VISUAL_CROSSING),
+                        requiresApiKey = true,
+                        maskedValue = maskApiKey(visualCrossingKey ?: ""),
+                        isSet = !visualCrossingKey.isNullOrBlank(),
                     ),
                 )
 
@@ -328,6 +338,7 @@ private fun weatherServiceDisplayName(service: WeatherForecastService): String =
         WeatherForecastService.TOMORROW_IO -> "Tomorrow.io"
         WeatherForecastService.OPEN_METEO -> "Open-Meteo"
         WeatherForecastService.WEATHER_API -> "WeatherAPI"
+        WeatherForecastService.VISUAL_CROSSING -> "Visual Crossing"
     }
 
 private sealed interface PendingConfirmation {
@@ -858,6 +869,7 @@ fun StateManagementScreenPreview() {
                     ApiKeyStatus(WeatherForecastService.OPEN_WEATHER_MAP, "OpenWeatherMap", true, "Not set", false),
                     ApiKeyStatus(WeatherForecastService.TOMORROW_IO, "Tomorrow.io", true, "****abcd", true),
                     ApiKeyStatus(WeatherForecastService.WEATHER_API, "WeatherAPI", true, "****wxyz", true),
+                    ApiKeyStatus(WeatherForecastService.VISUAL_CROSSING, "Visual Crossing", true, "Not set", false),
                 ),
             forecastCount = 4,
             eventSink = {},
