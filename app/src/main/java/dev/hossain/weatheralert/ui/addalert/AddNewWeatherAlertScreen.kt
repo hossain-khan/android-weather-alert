@@ -756,37 +756,36 @@ private fun ForecastServicePickerBottomSheet(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                            modifier =
+                                Modifier
+                                    .defaultMinSize(minHeight = 56.dp)
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
                         ) {
                             RadioButton(
                                 selected = isSelected,
                                 onClick = null,
                             )
-                            Column(
+                            Text(
+                                text = config.serviceName,
+                                style = MaterialTheme.typography.titleMedium,
+                                color =
+                                    if (isSelected) {
+                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Image(
-                                    painter = painterResource(id = config.logoResId),
-                                    contentDescription = "${config.serviceName} logo",
-                                    contentScale = ContentScale.Fit,
-                                    alignment = Alignment.CenterStart,
-                                    modifier =
-                                        Modifier
-                                            .height(20.dp)
-                                            .widthIn(max = 132.dp),
-                                )
-                                Text(
-                                    text = config.description,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color =
-                                        if (isSelected) {
-                                            MaterialTheme.colorScheme.onSecondaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                )
-                            }
+                            )
+                            Image(
+                                painter = painterResource(id = config.logoResId),
+                                contentDescription = null,
+                                contentScale = ContentScale.Fit,
+                                alignment = Alignment.CenterEnd,
+                                modifier =
+                                    Modifier
+                                        .height(22.dp)
+                                        .widthIn(max = 120.dp),
+                            )
                         }
                     }
                 }
