@@ -16,6 +16,12 @@
 * Update libraries and dependencies to latest available versions
 * Minor bug fixes and stability improvements
 
+## Weather Alert v2.21.1
+
+### What's new
+* Simplified the **Forecast data source** picker bottom sheet with cleaner single-line provider rows (name + larger logo) and removed verbose API-key setup descriptions.
+* Improved spacing and single-line layout for the **Source** footer on alert list cards.
+
 ## Weather Alert v2.21
 
 ### What's new
