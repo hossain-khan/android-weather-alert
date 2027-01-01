@@ -79,16 +79,13 @@ android {
     // https://developer.android.com/build/build-variants
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
             signingConfig = signingConfigs.getByName("release")
-
-            // Note: firebaseCrashlytics { mappingFileUploadEnabled } removed — isMinifyEnabled=false
-            // means no mapping file is generated, so upload configuration is a no-op.
-            // See: https://firebase.google.com/docs/crashlytics/get-deobfuscated-reports?platform=android
         }
     }
 
