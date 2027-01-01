@@ -41,9 +41,9 @@ android {
         applicationId = "dev.hossain.weatheralert"
         minSdk = 30
         targetSdk = 37
-        versionCode = 31
+        versionCode = 32
         // 🤓 FYI: Don't forget to update release notes.
-        versionName = "2.21.1"
+        versionName = "2.22"
 
         // Read bundled API key from local.properties
         val localProperties = project.rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use {
