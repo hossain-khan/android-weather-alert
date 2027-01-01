@@ -869,6 +869,7 @@ fun StateManagementScreenPreview() {
                     ApiKeyStatus(WeatherForecastService.OPEN_WEATHER_MAP, "OpenWeatherMap", true, "Not set", false),
                     ApiKeyStatus(WeatherForecastService.TOMORROW_IO, "Tomorrow.io", true, "****abcd", true),
                     ApiKeyStatus(WeatherForecastService.WEATHER_API, "WeatherAPI", true, "****wxyz", true),
+                    ApiKeyStatus(WeatherForecastService.VISUAL_CROSSING, "Visual Crossing", true, "Not set", false),
                 ),
             forecastCount = 4,
             eventSink = {},

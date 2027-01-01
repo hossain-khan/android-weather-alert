@@ -6,4 +6,5 @@
 | **[Tomorrow.io](https://www.tomorrow.io/weather-api/)**    | - Weather forecasts (up to 14 days)<br>- Historical weather<br>- Real-time weather<br>- Air quality<br>- Alerts     | 180              | 25             | 500           | ~15,000         | API key required; account needed                   |
 | **[OpenWeatherMap](https://openweathermap.org/api)** | - Current weather<br>- 7-day forecast<br>- Historical weather<br>- Weather alerts<br>- Air pollution data           | 60               | 3,500          | 1,000         | ~30,000         | API key required; Account and credit card required |
 | **[WeatherAPI](https://www.weatherapi.com/docs/)**     | - Current weather<br>- 3-day forecast<br>- Forecast Interval - Daily and Hourly                                     | -                | -              | -             | 1 Million       | API key required; Free account needed              |
+| **[Visual Crossing](https://www.visualcrossing.com/weather-api/)** | - Global weather forecasts (up to 15 days)<br>- Historical weather<br>- Hourly/Daily snow and rain | - | - | 1,000 records | ~30,000 records | API key required; Free account needed |
 

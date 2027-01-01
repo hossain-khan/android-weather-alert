@@ -8,7 +8,7 @@ Weather Alert is a modern Android application that provides focused weather noti
 
 ### Key Features
 - Custom alerts for snowfall and rainfall with user-defined thresholds
-- Multiple weather data sources (OpenWeatherMap, Tomorrow.io, OpenMeteo, WeatherAPI)
+- Multiple weather data sources (OpenWeatherMap, Tomorrow.io, OpenMeteo, WeatherAPI, Visual Crossing)
 - Configurable alert frequency (6, 12, or 18 hours)
 - Rich notifications with actionable information
 - Minimalist tile-based UI design
@@ -50,7 +50,8 @@ Weather Alert is a modern Android application that provides focused weather noti
 │   ├── openweather/       # OpenWeatherMap API integration
 │   ├── tomorrowio/        # Tomorrow.io API integration  
 │   ├── openmeteo/         # OpenMeteo API integration
-│   └── weatherapi/        # WeatherAPI integration
+│   ├── weatherapi/        # WeatherAPI integration
+│   └── visualcrossing/    # Visual Crossing Timeline Weather API integration
 ```
 
 ## Code Style & Quality Standards
@@ -294,7 +295,7 @@ object WeatherServiceModule {
 
 ### Artifact Validation
 After building the APK/AAB:
-- **Verify API keys are present**: Use tools like `apktool` or Android Analyzer to decode the APK and confirm `BuildConfig.OPEN_WEATHER_API_KEY`, `BuildConfig.TOMORROW_IO_API_KEY`, and `BuildConfig.WEATHERAPI_API_KEY` are not "MISSING-KEY"
+- **Verify API keys are present**: Use tools like `apktool` or Android Analyzer to decode the APK and confirm `BuildConfig.OPEN_WEATHER_API_KEY`, `BuildConfig.TOMORROW_IO_API_KEY`, `BuildConfig.WEATHERAPI_API_KEY`, and `BuildConfig.VISUAL_CROSSING_API_KEY` are not "MISSING-KEY"
 - **Validate in GitHub release**: When APK/AAB artifacts are available in the GitHub release, verify the keys are correctly embedded (not placeholder values)
 - **Purpose**: Ensures the release build workflow correctly passed secrets to the build process and the app will function properly in production
 
@@ -314,6 +315,7 @@ After building the APK/AAB:
   - `OPEN_WEATHER_API_KEY` for OpenWeatherMap
   - `TOMORROW_IO_API_KEY` for Tomorrow.io  
   - `WEATHERAPI_API_KEY` for WeatherAPI
+  - `VISUAL_CROSSING_API_KEY` for Visual Crossing
 - Include Git commit hash in BuildConfig for build traceability
 - Implement proper key rotation strategies
 
