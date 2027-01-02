@@ -16,6 +16,14 @@
 * Update libraries and dependencies to latest available versions
 * Minor bug fixes and stability improvements
 
+## Weather Alert v2.23
+
+### What's new
+* Added actionable Home screen warning banners when notifications are turned off or when background weather checks fail (such as API key or quota issues), with smooth slide/fade transitions and quick links to **Enable**, **Dismiss**, or **Settings**.
+* Added human-friendly centimetre and inch equivalents beneath the Snowfall and Rainfall threshold sliders (e.g., `20.0 mm` → `≈ 2.0 cm • 0.8 in`) while keeping consistent millimetre tracking under the hood.
+* Replaced the `"Turn on notification?"` switch on **Configure Alerts** with a clear app-level notification permission status card.
+* Updated README and project documentation to reflect Visual Crossing and current features.
+
 ## Weather Alert v2.22
 
 ### What's new
