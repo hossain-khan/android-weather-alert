@@ -418,7 +418,15 @@ class CurrentWeatherAlertPresenter
                     }
 
                     CurrentWeatherAlertScreen.Event.NotificationsPermissionUpdated -> {
-                        systemNotificationsDisabled = !NotificationManagerCompat.from(context).areNotificationsEnabled()
+                        val disabled = !NotificationManagerCompat.from(context).areNotificationsEnabled()
+                        systemNotificationsDisabled = disabled
+                        // If the real OS permission is now granted, clear any active Dev Portal
+                        // simulation so the banner dismisses as expected during testing.
+                        if (BuildConfig.DEBUG && !disabled && isNotificationsDisabledSimulated) {
+                            scope.launch {
+                                preferencesManager.setSimulateNotificationsDisabled(false)
+                            }
+                        }
                     }
 
                     CurrentWeatherAlertScreen.Event.HistoryClicked -> {
@@ -716,7 +724,9 @@ fun NotificationsDisabledBanner(
             TextButton(
                 onClick = {
                     val alreadyEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !alreadyEnabled) {
+                    if (alreadyEnabled) {
+                        onPermissionUpdated()
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     } else {
                         openAppNotificationSettings(context)
