@@ -53,4 +53,20 @@ class BackgroundCheckFailurePersistenceTest {
             prefs.setSimulateNotificationsDisabled(false)
             assertThat(prefs.isNotificationsDisabledSimulated.first()).isFalse()
         }
+
+    @Test
+    fun `saves and reads failure without http code`() =
+        runTest {
+            val prefs = createPreferencesManager()
+            val failure =
+                BackgroundCheckFailure(
+                    type = BackgroundCheckFailureType.NETWORK_OR_UNKNOWN,
+                    serviceName = "WeatherAPI",
+                    timestampMillis = 999L,
+                    httpCode = null,
+                )
+            prefs.saveLastBackgroundCheckFailure(failure)
+
+            assertThat(prefs.lastBackgroundCheckFailure.first()).isEqualTo(failure)
+        }
 }
