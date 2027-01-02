@@ -20,6 +20,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,6 +46,8 @@ import com.slack.circuit.runtime.Navigator
 import com.slack.circuit.runtime.presenter.Presenter
 import com.slack.circuit.runtime.screen.Screen
 import com.slack.circuitx.effects.LaunchedImpressionEffect
+import dev.hossain.weatheralert.data.BackgroundCheckFailure
+import dev.hossain.weatheralert.data.BackgroundCheckFailureType
 import dev.hossain.weatheralert.data.PreferencesManager
 import dev.hossain.weatheralert.datamodel.WeatherForecastService
 import dev.hossain.weatheralert.ui.theme.WeatherAlertAppTheme
@@ -72,6 +75,8 @@ data object StateManagementScreen : Screen {
         val lastCheckTime: Long = 0L,
         val apiKeys: List<ApiKeyStatus> = emptyList(),
         val forecastCount: Int = 0,
+        val isNotificationsDisabledSimulated: Boolean = false,
+        val lastBackgroundCheckFailure: BackgroundCheckFailure? = null,
         val message: String? = null,
         val messageId: Long = 0L,
         val eventSink: (Event) -> Unit,
@@ -108,6 +113,16 @@ data object StateManagementScreen : Screen {
         data object ClearAllPreferences : Event
 
         data object ClearWeatherCache : Event
+
+        data class SetSimulateNotificationsDisabled(
+            val simulated: Boolean,
+        ) : Event
+
+        data class SimulateBackgroundCheckFailure(
+            val type: BackgroundCheckFailureType,
+        ) : Event
+
+        data object ClearSimulatedFailure : Event
     }
 }
 
@@ -149,6 +164,12 @@ class StateManagementPresenter
                 initial = null,
             )
             val visualCrossingKey by preferencesManager.userApiKey(WeatherForecastService.VISUAL_CROSSING).collectAsState(
+                initial = null,
+            )
+            val isNotificationsDisabledSimulated by preferencesManager.isNotificationsDisabledSimulated.collectAsState(
+                initial = false,
+            )
+            val lastBackgroundCheckFailure by preferencesManager.lastBackgroundCheckFailure.collectAsState(
                 initial = null,
             )
 
@@ -215,6 +236,8 @@ class StateManagementPresenter
                 lastCheckTime = lastCheckTime,
                 apiKeys = apiKeyStatuses,
                 forecastCount = forecastCount,
+                isNotificationsDisabledSimulated = isNotificationsDisabledSimulated,
+                lastBackgroundCheckFailure = lastBackgroundCheckFailure,
                 message = message,
                 messageId = messageId,
             ) { event ->
@@ -301,6 +324,8 @@ class StateManagementPresenter
                                 preferencesManager.clearUserApiKeys()
                                 preferencesManager.savePreferredWeatherService(WeatherForecastService.WEATHER_API)
                                 preferencesManager.saveLastWeatherCheckTime(0L)
+                                preferencesManager.clearLastBackgroundCheckFailure()
+                                preferencesManager.setSimulateNotificationsDisabled(false)
                             }.onSuccess {
                                 Timber.tag("DevPortal").d("Cleared all preferences successfully")
                                 postMessage("All preferences reset to defaults")
@@ -319,6 +344,45 @@ class StateManagementPresenter
                                     postMessage("Cleared $count cached forecast(s)")
                                     refreshTrigger++
                                 }.onFailure { postMessage("Failed to clear cache: ${it.message}") }
+                        }
+                    }
+
+                    is StateManagementScreen.Event.SetSimulateNotificationsDisabled -> {
+                        scope.launch {
+                            runCatching { preferencesManager.setSimulateNotificationsDisabled(event.simulated) }
+                                .onSuccess {
+                                    postMessage(
+                                        if (event.simulated) {
+                                            "Simulating disabled notifications banner on Home screen"
+                                        } else {
+                                            "Stopped simulating disabled notifications"
+                                        },
+                                    )
+                                }.onFailure { postMessage("Failed to update simulation: ${it.message}") }
+                        }
+                    }
+
+                    is StateManagementScreen.Event.SimulateBackgroundCheckFailure -> {
+                        scope.launch {
+                            val failure =
+                                BackgroundCheckFailure(
+                                    type = event.type,
+                                    serviceName = weatherServiceDisplayName(weatherService),
+                                    timestampMillis = System.currentTimeMillis(),
+                                    httpCode = if (event.type == BackgroundCheckFailureType.AUTH_OR_QUOTA) 401 else null,
+                                )
+                            runCatching { preferencesManager.saveLastBackgroundCheckFailure(failure) }
+                                .onSuccess {
+                                    postMessage("Simulated ${event.type.name} failure banner on Home screen")
+                                }.onFailure { postMessage("Failed to simulate failure: ${it.message}") }
+                        }
+                    }
+
+                    StateManagementScreen.Event.ClearSimulatedFailure -> {
+                        scope.launch {
+                            runCatching { preferencesManager.clearLastBackgroundCheckFailure() }
+                                .onSuccess { postMessage("Cleared background check failure banner") }
+                                .onFailure { postMessage("Failed to clear failure: ${it.message}") }
                         }
                     }
                 }
@@ -426,6 +490,27 @@ private fun StateManagementContent(
             onResetOnboarding = { pendingConfirmation = PendingConfirmation.ResetOnboarding },
             onResetInterval = { pendingConfirmation = PendingConfirmation.ResetInterval },
             onClearAllPreferences = { pendingConfirmation = PendingConfirmation.ClearAllPreferences },
+        )
+
+        HomeBannerSimulationCard(
+            isNotificationsDisabledSimulated = state.isNotificationsDisabledSimulated,
+            lastFailure = state.lastBackgroundCheckFailure,
+            onToggleNotificationsDisabled = { simulated ->
+                state.eventSink(StateManagementScreen.Event.SetSimulateNotificationsDisabled(simulated))
+            },
+            onSimulateAuthFailure = {
+                state.eventSink(
+                    StateManagementScreen.Event.SimulateBackgroundCheckFailure(BackgroundCheckFailureType.AUTH_OR_QUOTA),
+                )
+            },
+            onSimulateNetworkFailure = {
+                state.eventSink(
+                    StateManagementScreen.Event.SimulateBackgroundCheckFailure(BackgroundCheckFailureType.NETWORK_OR_UNKNOWN),
+                )
+            },
+            onClearFailure = {
+                state.eventSink(StateManagementScreen.Event.ClearSimulatedFailure)
+            },
         )
     }
 
@@ -554,6 +639,88 @@ private fun StateManagementContent(
             },
             onDismiss = { pendingConfirmation = null },
         )
+    }
+}
+
+@Composable
+private fun HomeBannerSimulationCard(
+    isNotificationsDisabledSimulated: Boolean,
+    lastFailure: BackgroundCheckFailure?,
+    onToggleNotificationsDisabled: (Boolean) -> Unit,
+    onSimulateAuthFailure: () -> Unit,
+    onSimulateNetworkFailure: () -> Unit,
+    onClearFailure: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = "Home Screen Banner Simulations",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = "Simulate warning banners on the Home screen without modifying system settings or breaking API keys.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Notifications Disabled Banner",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        text = "Simulates revoked POST_NOTIFICATIONS (#661)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = isNotificationsDisabledSimulated,
+                    onCheckedChange = onToggleNotificationsDisabled,
+                )
+            }
+            Text(
+                text =
+                    if (lastFailure != null) {
+                        "Active failure: ${lastFailure.type.name} (${lastFailure.serviceName})"
+                    } else {
+                        "Active failure: None"
+                    },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(
+                onClick = onSimulateAuthFailure,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Simulate API Key / Quota Failure (#660)")
+            }
+            OutlinedButton(
+                onClick = onSimulateNetworkFailure,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Simulate Network Failure (#660)")
+            }
+            OutlinedButton(
+                onClick = onClearFailure,
+                enabled = lastFailure != null,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Clear Simulated Failure")
+            }
+        }
     }
 }
 

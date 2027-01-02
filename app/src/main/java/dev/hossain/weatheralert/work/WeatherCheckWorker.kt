@@ -5,6 +5,8 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.slack.eithernet.ApiResult
 import com.slack.eithernet.exceptionOrNull
+import dev.hossain.weatheralert.data.BackgroundCheckFailure
+import dev.hossain.weatheralert.data.BackgroundCheckFailureType
 import dev.hossain.weatheralert.data.PreferencesManager
 import dev.hossain.weatheralert.data.WeatherRepository
 import dev.hossain.weatheralert.datamodel.AppForecastData
@@ -15,6 +17,8 @@ import dev.hossain.weatheralert.db.AlertHistory
 import dev.hossain.weatheralert.db.AlertHistoryDao
 import dev.hossain.weatheralert.db.UserCityAlert
 import dev.hossain.weatheralert.notification.triggerNotification
+import dev.hossain.weatheralert.ui.addalert.isApiKeyRecoverableHttpFailure
+import dev.hossain.weatheralert.ui.serviceConfig
 import dev.hossain.weatheralert.util.Analytics
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -82,12 +86,25 @@ class WeatherCheckWorker
             var successCount = 0
             var retryableFailureCount = 0
             var nonRetryableFailureCount = 0
+            var recordedFailure: BackgroundCheckFailure? = null
 
             userConfiguredAlerts.forEachIndexed { index, configuredAlert ->
-                when (checkAlert(configuredAlert, activeWeatherService)) {
+                val result = checkAlert(configuredAlert, activeWeatherService)
+                when (result.outcome) {
                     AlertCheckOutcome.SUCCESS -> successCount++
                     AlertCheckOutcome.RETRYABLE_FAILURE -> retryableFailureCount++
                     AlertCheckOutcome.NON_RETRYABLE_FAILURE -> nonRetryableFailureCount++
+                }
+                result.failure?.let { candidate ->
+                    // Prioritize actionable auth/quota failures over transient errors.
+                    if (recordedFailure == null ||
+                        (
+                            recordedFailure?.type != BackgroundCheckFailureType.AUTH_OR_QUOTA &&
+                                candidate.type == BackgroundCheckFailureType.AUTH_OR_QUOTA
+                        )
+                    ) {
+                        recordedFailure = candidate
+                    }
                 }
 
                 // Space out provider requests, but don't delay after the last alert.
@@ -103,9 +120,14 @@ class WeatherCheckWorker
                 nonRetryableFailureCount,
             )
 
-            // Save the timestamp when at least one alert was checked successfully.
+            // Save the timestamp and clear any previous failure banner when at least one alert succeeded.
             if (successCount > 0) {
                 preferencesManager.saveLastWeatherCheckTime(System.currentTimeMillis())
+                preferencesManager.clearLastBackgroundCheckFailure()
+            } else {
+                recordedFailure?.let { failure ->
+                    preferencesManager.saveLastBackgroundCheckFailure(failure)
+                }
             }
 
             if (successCount == userConfiguredAlerts.size) {
@@ -136,14 +158,21 @@ class WeatherCheckWorker
          * Checks a single alert and returns what happened. Never throws for provider errors so
          * that one bad city cannot abort the whole run.
          */
+        private data class AlertCheckResult(
+            val outcome: AlertCheckOutcome,
+            val failure: BackgroundCheckFailure? = null,
+        )
+
         private suspend fun checkAlert(
             configuredAlert: UserCityAlert,
             activeWeatherService: WeatherForecastService,
-        ): AlertCheckOutcome {
+        ): AlertCheckResult {
             val cachedForecastService = configuredAlert.latestCityForecast()?.forecastSourceService
             // The repository fetches with the active provider, so failures must be attributed to
             // it - the cached provider is only metadata and can be stale after a Settings change.
             val alertWeatherService = activeWeatherService
+            val serviceName = alertWeatherService.serviceConfig().serviceName
+            val nowMillis = System.currentTimeMillis()
             if (cachedForecastService == null) {
                 // Newly created/restored alerts may not have a cached forecast yet; the fetch
                 // below creates it. This used to throw via requireNotNull().
@@ -184,7 +213,15 @@ class WeatherCheckWorker
             return when (forecastApiResult) {
                 null -> {
                     logWorkerFailed(alertWeatherService, 0L)
-                    AlertCheckOutcome.RETRYABLE_FAILURE
+                    AlertCheckResult(
+                        outcome = AlertCheckOutcome.RETRYABLE_FAILURE,
+                        failure =
+                            BackgroundCheckFailure(
+                                type = BackgroundCheckFailureType.NETWORK_OR_UNKNOWN,
+                                serviceName = serviceName,
+                                timestampMillis = nowMillis,
+                            ),
+                    )
                 }
 
                 is ApiResult.Success -> {
@@ -200,16 +237,32 @@ class WeatherCheckWorker
                             "Failed to process forecast for alert ${configuredAlert.alert.id}.",
                         )
                     }
-                    AlertCheckOutcome.SUCCESS
+                    AlertCheckResult(outcome = AlertCheckOutcome.SUCCESS)
                 }
 
                 is ApiResult.Failure.HttpFailure -> {
-                    logWorkerFailed(alertWeatherService, forecastApiResult.code.toLong())
+                    val code = forecastApiResult.code
+                    logWorkerFailed(alertWeatherService, code.toLong())
                     Timber.tag(WORKER_LOG_TAG).e(
                         forecastApiResult.exceptionOrNull(),
                         "HttpFailure: Failed to fetch forecast for city: ${configuredAlert.city.cityName} using $alertWeatherService.",
                     )
-                    AlertCheckOutcome.RETRYABLE_FAILURE
+                    val isAuthOrQuota = isApiKeyRecoverableHttpFailure(alertWeatherService, code)
+                    AlertCheckResult(
+                        outcome = AlertCheckOutcome.RETRYABLE_FAILURE,
+                        failure =
+                            BackgroundCheckFailure(
+                                type =
+                                    if (isAuthOrQuota) {
+                                        BackgroundCheckFailureType.AUTH_OR_QUOTA
+                                    } else {
+                                        BackgroundCheckFailureType.NETWORK_OR_UNKNOWN
+                                    },
+                                serviceName = serviceName,
+                                timestampMillis = nowMillis,
+                                httpCode = code,
+                            ),
+                    )
                 }
 
                 is ApiResult.Failure.ApiFailure -> {
@@ -218,7 +271,15 @@ class WeatherCheckWorker
                         forecastApiResult.exceptionOrNull(),
                         "ApiFailure: Failed to fetch forecast for city: ${configuredAlert.city.cityName} using $alertWeatherService.",
                     )
-                    AlertCheckOutcome.NON_RETRYABLE_FAILURE
+                    AlertCheckResult(
+                        outcome = AlertCheckOutcome.NON_RETRYABLE_FAILURE,
+                        failure =
+                            BackgroundCheckFailure(
+                                type = BackgroundCheckFailureType.API_ERROR,
+                                serviceName = serviceName,
+                                timestampMillis = nowMillis,
+                            ),
+                    )
                 }
 
                 is ApiResult.Failure.NetworkFailure -> {
@@ -226,7 +287,15 @@ class WeatherCheckWorker
                         forecastApiResult.exceptionOrNull(),
                         "NetworkFailure: Failed to fetch forecast for city: ${configuredAlert.city.cityName} using $alertWeatherService.",
                     )
-                    AlertCheckOutcome.RETRYABLE_FAILURE
+                    AlertCheckResult(
+                        outcome = AlertCheckOutcome.RETRYABLE_FAILURE,
+                        failure =
+                            BackgroundCheckFailure(
+                                type = BackgroundCheckFailureType.NETWORK_OR_UNKNOWN,
+                                serviceName = serviceName,
+                                timestampMillis = nowMillis,
+                            ),
+                    )
                 }
 
                 is ApiResult.Failure.UnknownFailure -> {
@@ -235,7 +304,15 @@ class WeatherCheckWorker
                         forecastApiResult.exceptionOrNull(),
                         "UnknownFailure: Failed to fetch forecast for city: ${configuredAlert.city.cityName} using $alertWeatherService.",
                     )
-                    AlertCheckOutcome.RETRYABLE_FAILURE
+                    AlertCheckResult(
+                        outcome = AlertCheckOutcome.RETRYABLE_FAILURE,
+                        failure =
+                            BackgroundCheckFailure(
+                                type = BackgroundCheckFailureType.NETWORK_OR_UNKNOWN,
+                                serviceName = serviceName,
+                                timestampMillis = nowMillis,
+                            ),
+                    )
                 }
             }
         }
