@@ -98,8 +98,10 @@ class WeatherCheckWorker
                 result.failure?.let { candidate ->
                     // Prioritize actionable auth/quota failures over transient errors.
                     if (recordedFailure == null ||
-                        (recordedFailure?.type != BackgroundCheckFailureType.AUTH_OR_QUOTA &&
-                            candidate.type == BackgroundCheckFailureType.AUTH_OR_QUOTA)
+                        (
+                            recordedFailure?.type != BackgroundCheckFailureType.AUTH_OR_QUOTA &&
+                                candidate.type == BackgroundCheckFailureType.AUTH_OR_QUOTA
+                        )
                     ) {
                         recordedFailure = candidate
                     }
