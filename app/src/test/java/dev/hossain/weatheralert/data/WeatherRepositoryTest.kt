@@ -30,6 +30,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -772,6 +773,85 @@ class WeatherRepositoryTest {
             assertThat(fakeOpenMeteo.calls).isEqualTo(1)
             assertThat(cityForecastDao.getCityForecastByAlertIdAndCityId(alertId = 1L, cityId = 1L)).isNull()
         }
+
+    @Test
+    fun `Visual Crossing validation uses the submitted key and recognizes rejected credentials`() =
+        runTest {
+            val service = WeatherForecastService.VISUAL_CROSSING
+            mockWebServer.enqueue(MockResponse().setBody("""{"latitude":40.72,"longitude":-73.98}"""))
+            mockWebServer.enqueue(MockResponse().setResponseCode(401))
+
+            val accepted = weatherRepository.isValidApiKey(service, "submitted-key") as ApiResult.Success
+            val rejected = weatherRepository.isValidApiKey(service, "rejected-key") as ApiResult.Failure.HttpFailure
+            assertThat(accepted.value).isTrue()
+            assertThat(rejected.code).isEqualTo(401)
+
+            val firstRequest = checkNotNull(mockWebServer.takeRequest(2, TimeUnit.SECONDS))
+            assertThat(firstRequest.requestUrl?.queryParameter("key")).isEqualTo("submitted-key")
+        }
+
+    @Test
+    fun `validation preserves network failures for every provider that requires a key`() =
+        runTest {
+            for (provider in providersWithKeys) {
+                mockWebServer.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY).setBody("{}".repeat(50)))
+
+                val result = weatherRepository.isValidApiKey(provider, "key")
+
+                assertThat(result).isInstanceOf(ApiResult.Failure.NetworkFailure::class.java)
+            }
+        }
+
+    @Test
+    fun `validation preserves decoding failures for every provider that requires a key`() =
+        runTest {
+            for (provider in providersWithKeys) {
+                mockWebServer.enqueue(MockResponse().setBody("{}"))
+
+                val result = weatherRepository.isValidApiKey(provider, "key")
+
+                assertThat(result).isInstanceOf(ApiResult.Failure.UnknownFailure::class.java)
+            }
+        }
+
+    @Test
+    fun `Visual Crossing forecast uses the stored key and caches successful data`() =
+        runTest {
+            val service = WeatherForecastService.VISUAL_CROSSING
+            preferencesManager.savePreferredWeatherService(service)
+            preferencesManager.saveUserApiKey(service, "visual-crossing-test-key")
+            mockWebServer.enqueue(MockResponse().setBody("""{"latitude":43.65,"longitude":-79.38}"""))
+
+            val result = weatherRepository.getDailyForecast(1L, 1L, 43.65, -79.38)
+
+            assertThat((result as ApiResult.Success).value.latitude).isEqualTo(43.65)
+            assertThat(cityForecastDao.getCityForecastByAlertIdAndCityId(1L, 1L)).isNotNull()
+            val request = checkNotNull(mockWebServer.takeRequest(2, TimeUnit.SECONDS))
+            assertThat(request.requestUrl?.queryParameter("key")).isEqualTo("visual-crossing-test-key")
+        }
+
+    @Test
+    fun `forecast requests preserve provider HTTP failures and leave the cache empty`() =
+        runTest {
+            for (provider in providersWithKeys) {
+                preferencesManager.savePreferredWeatherService(provider)
+                mockWebServer.enqueue(MockResponse().setResponseCode(429))
+
+                val result = weatherRepository.getDailyForecast(1L, 1L, 43.65, -79.38)
+
+                assertThat(result).isInstanceOf(ApiResult.Failure.HttpFailure::class.java)
+                assertThat((result as ApiResult.Failure.HttpFailure).code).isEqualTo(429)
+                assertThat(cityForecastDao.getCityForecastByAlertIdAndCityId(1L, 1L)).isNull()
+            }
+        }
+
+    private val providersWithKeys =
+        listOf(
+            WeatherForecastService.OPEN_WEATHER_MAP,
+            WeatherForecastService.TOMORROW_IO,
+            WeatherForecastService.WEATHER_API,
+            WeatherForecastService.VISUAL_CROSSING,
+        )
 
     // Helper method to load JSON from resources using shared utility
     private fun loadJsonFromResources(fileName: String): String = TestUtils.loadJsonFromResources(fileName)
