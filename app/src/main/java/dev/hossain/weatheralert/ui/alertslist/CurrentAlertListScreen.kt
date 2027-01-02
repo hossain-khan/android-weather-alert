@@ -10,8 +10,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -570,31 +572,55 @@ fun CurrentWeatherAlerts(
                     .padding(contentPaddingValues)
                     .padding(horizontal = MaterialTheme.dimensions.horizontalScreenPadding),
         ) {
-            if (state.isNetworkUnavailable) {
-                OfflineStatusBanner()
-                Spacer(modifier = Modifier.height(8.dp))
+            AnimatedVisibility(
+                visible = state.isNetworkUnavailable,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                Column {
+                    OfflineStatusBanner()
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
             }
 
-            if (state.isNotificationsDisabled && !state.tiles.isNullOrEmpty()) {
-                NotificationsDisabledBanner(
-                    onPermissionUpdated = {
-                        state.eventSink(CurrentWeatherAlertScreen.Event.NotificationsPermissionUpdated)
-                    },
-                )
-                Spacer(modifier = Modifier.height(8.dp))
+            AnimatedVisibility(
+                visible = state.isNotificationsDisabled && !state.tiles.isNullOrEmpty(),
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                Column {
+                    NotificationsDisabledBanner(
+                        onPermissionUpdated = {
+                            state.eventSink(CurrentWeatherAlertScreen.Event.NotificationsPermissionUpdated)
+                        },
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
             }
 
-            state.lastBackgroundCheckFailure?.let { failure ->
-                BackgroundCheckFailureBanner(
-                    failure = failure,
-                    onOpenSettings = {
-                        state.eventSink(CurrentWeatherAlertScreen.Event.OpenSettingsForFailure)
-                    },
-                    onDismiss = {
-                        state.eventSink(CurrentWeatherAlertScreen.Event.DismissFailureBanner)
-                    },
-                )
-                Spacer(modifier = Modifier.height(8.dp))
+            var lastDisplayedFailure by remember { mutableStateOf(state.lastBackgroundCheckFailure) }
+            if (state.lastBackgroundCheckFailure != null) {
+                lastDisplayedFailure = state.lastBackgroundCheckFailure
+            }
+            AnimatedVisibility(
+                visible = state.lastBackgroundCheckFailure != null,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                lastDisplayedFailure?.let { failure ->
+                    Column {
+                        BackgroundCheckFailureBanner(
+                            failure = failure,
+                            onOpenSettings = {
+                                state.eventSink(CurrentWeatherAlertScreen.Event.OpenSettingsForFailure)
+                            },
+                            onDismiss = {
+                                state.eventSink(CurrentWeatherAlertScreen.Event.DismissFailureBanner)
+                            },
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                }
             }
 
             if (state.tiles == null) {
