@@ -16,6 +16,13 @@
 * Update libraries and dependencies to latest available versions
 * Minor bug fixes and stability improvements
 
+## Weather Alert v2.24
+
+### What's new
+* Upgraded core architecture libraries (Circuit 0.40.0 and Metro 1.6.1) with compiler-plugin code generation and modern `NavStack` navigation.
+* Migrated screen state persistence to `@CircuitSerializable` with kotlinx-serialization for more reliable navigation state restoration across rotations and process restarts.
+* Simplified notification deep links to pass alert IDs directly instead of serialized screen objects.
+
 ## Weather Alert v2.23
 
 ### What's new
