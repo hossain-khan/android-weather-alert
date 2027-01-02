@@ -11,6 +11,8 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.slack.eithernet.ApiResult
+import dev.hossain.weatheralert.data.BackgroundCheckFailure
+import dev.hossain.weatheralert.data.BackgroundCheckFailureType
 import dev.hossain.weatheralert.data.PreferencesManager
 import dev.hossain.weatheralert.data.WeatherRepository
 import dev.hossain.weatheralert.datamodel.AppForecastData
@@ -37,6 +39,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -210,6 +213,28 @@ class CurrentAlertListPresenterTest {
             )
         }
     }
+
+    @Test
+    fun `failure banner dismiss clears stored failure and settings opens UserSettingsScreen`() =
+        runTest {
+            val failure =
+                BackgroundCheckFailure(
+                    type = BackgroundCheckFailureType.AUTH_OR_QUOTA,
+                    serviceName = "Visual Crossing",
+                    timestampMillis = 123456L,
+                    httpCode = 401,
+                )
+            preferencesManager.saveLastBackgroundCheckFailure(failure)
+
+            present(ScriptedRepository(ApiResult.success(AppForecastData(hourlyPrecipitation = emptyList()))))
+            awaitState { it.lastBackgroundCheckFailure == failure }
+
+            state.eventSink(CurrentWeatherAlertScreen.Event.OpenSettingsForFailure)
+            assertThat(navigator.goToCalls).contains(UserSettingsScreen)
+
+            state.eventSink(CurrentWeatherAlertScreen.Event.DismissFailureBanner)
+            awaitState { it.lastBackgroundCheckFailure == null }
+        }
 
     private fun present(repository: WeatherRepository) {
         val presenter =

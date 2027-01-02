@@ -2,12 +2,18 @@ package dev.hossain.weatheralert.ui.addalert
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -59,11 +65,12 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -88,6 +95,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.slack.circuit.codegen.annotations.CircuitInject
 import com.slack.circuit.runtime.CircuitUiEvent
 import com.slack.circuit.runtime.CircuitUiState
@@ -524,12 +534,17 @@ fun AddNewWeatherAlertScreen(
             Crossfade(targetState = selectedIndex, label = "threshold-slider") { thresholdIndex ->
                 when (thresholdIndex) {
                     0 -> {
-                        Column {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             // Snow Threshold Slider
                             Text(
                                 text = "Snowfall Threshold: ${"%.1f".format(
                                     state.snowThreshold,
                                 )} ${WeatherAlertCategory.SNOW_FALL.unit}",
+                            )
+                            Text(
+                                text = formatThresholdEquivalents(state.snowThreshold),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             // https://m3.material.io/components/sliders/overview
                             // https://developer.android.com/develop/ui/compose/components/slider?hl=en
@@ -548,12 +563,17 @@ fun AddNewWeatherAlertScreen(
                     }
 
                     1 -> {
-                        Column {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             // Rain Threshold Slider
                             Text(
                                 text = "Rainfall Threshold: ${"%.1f".format(
                                     state.rainThreshold,
                                 )} ${WeatherAlertCategory.RAIN_FALL.unit}",
+                            )
+                            Text(
+                                text = formatThresholdEquivalents(state.rainThreshold),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             // https://m3.material.io/components/sliders/overview
                             // https://developer.android.com/develop/ui/compose/components/slider?hl=en
@@ -833,72 +853,147 @@ fun ReminderNotesUi(
 }
 
 /**
- * Composable function to display the UI for notification permission status.
- * It handles the permission request and updates the UI based on the permission status.
+ * Displays the app-level notification permission state as a clear status card rather than a
+ * per-alert toggle switch (issue #662).
  */
 @Composable
 fun NotificationPermissionStatusUi() {
-    val context = LocalContext.current
-    var permissionGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
-    var labelText by remember { mutableStateOf("") }
-    var showPermissionGrantedRow by remember { mutableStateOf(false) }
+    if (!requiresNotificationPermission()) return
 
-    LaunchedEffect(permissionGranted) {
-        labelText = if (permissionGranted) "Notification status" else "Turn on notification?"
-    }
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var permissionGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
+    var permissionDenied by remember { mutableStateOf(false) }
+    var grantedDuringSession by remember { mutableStateOf(false) }
 
     val permissionLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.RequestPermission(),
         ) { isGranted ->
+            permissionGranted = isGranted
+            permissionDenied = !isGranted
             if (isGranted) {
-                // Permission granted, proceed with notifications
-                permissionGranted = true
-                // labelText = "Notification permission granted"
-                showPermissionGrantedRow = true
-            } else {
-                // Permission denied, handle accordingly
-                permissionGranted = false
-                labelText = "Denied notification permission"
+                grantedDuringSession = true
             }
         }
 
-    if (requiresNotificationPermission()) {
-        when {
-            hasNotificationPermission(context) -> {
-                // Permission already granted, proceed with notifications status row
-                if (showPermissionGrantedRow) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+    DisposableEffect(lifecycleOwner, context) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    val granted = hasNotificationPermission(context)
+                    if (granted && !permissionGranted) {
+                        grantedDuringSession = true
+                        permissionDenied = false
+                    }
+                    permissionGranted = granted
+                }
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    val showCard = !permissionGranted || grantedDuringSession
+    AnimatedVisibility(
+        visible = showCard,
+        enter = expandVertically() + fadeIn(),
+        exit = shrinkVertically() + fadeOut(),
+    ) {
+        if (permissionGranted) {
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        tint = MaterialTheme.colorScheme.secondary,
+                        contentDescription = null,
+                    )
+                    Text(
+                        text = "Notifications enabled for alerts",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+        } else {
+            Surface(
+                color = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.warning_24dp),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        Text(text = labelText)
-                        Icon(
-                            imageVector = Icons.Default.CheckCircle,
-                            tint = MaterialTheme.colorScheme.secondary,
-                            contentDescription = "Notification permission granted",
+                        Text(
+                            text =
+                                if (permissionDenied) {
+                                    "Notification permission denied"
+                                } else {
+                                    "Notifications are turned off"
+                                },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "Allow app notifications so you can receive alerts when thresholds are met.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    TextButton(
+                        onClick = {
+                            if (permissionDenied) {
+                                val intent =
+                                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                context.startActivity(intent)
+                            } else {
+                                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        },
+                    ) {
+                        Text(
+                            text = if (permissionDenied) "Settings" else "Enable",
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            fontWeight = FontWeight.Bold,
                         )
                     }
                 }
             }
-
-            else -> {
-                // Request the permission
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(text = labelText)
-                    Switch(
-                        checked = permissionGranted,
-                        onCheckedChange = { permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
-                    )
-                }
-            }
         }
     }
+}
+
+/**
+ * Formats a millimetre threshold with human-friendly centimetre and inch equivalents (issue #663).
+ */
+internal fun formatThresholdEquivalents(millimeters: Float): String {
+    val centimeters = millimeters / 10f
+    val inches = millimeters / 25.4f
+    return "≈ %.1f cm  •  %.1f in".format(centimeters, inches)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
