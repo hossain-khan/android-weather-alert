@@ -70,6 +70,7 @@ import com.slack.circuit.runtime.CircuitUiState
 import com.slack.circuit.runtime.Navigator
 import com.slack.circuit.runtime.presenter.Presenter
 import com.slack.circuit.runtime.screen.Screen
+import com.slack.circuit.serialization.CircuitSerializable
 import com.slack.circuitx.effects.LaunchedImpressionEffect
 import com.slack.eithernet.ApiResult
 import dev.hossain.weatheralert.R
@@ -105,14 +106,13 @@ import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import kotlinx.parcelize.Parcelize
 import timber.log.Timber
 import kotlin.random.Random
 
 /**
  * Screen to show details of a weather alert.
  */
-@Parcelize
+@CircuitSerializable(AppScope::class)
 data class WeatherAlertDetailsScreen(
     val alertId: Long,
 ) : Screen {

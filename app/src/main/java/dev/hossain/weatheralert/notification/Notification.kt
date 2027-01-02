@@ -9,8 +9,7 @@ import androidx.annotation.DrawableRes
 import androidx.core.app.NotificationCompat
 import dev.hossain.weatheralert.R
 import dev.hossain.weatheralert.datamodel.WeatherAlertCategory
-import dev.hossain.weatheralert.deeplinking.BUNDLE_KEY_DEEP_LINK_DESTINATION_SCREEN
-import dev.hossain.weatheralert.ui.details.WeatherAlertDetailsScreen
+import dev.hossain.weatheralert.deeplinking.EXTRA_DEEP_LINK_ALERT_ID
 import dev.hossain.weatheralert.util.formatUnit
 import dev.hossain.weatheralert.util.stripMarkdownSyntax
 import timber.log.Timber
@@ -113,10 +112,7 @@ internal fun triggerNotification(
             // The MainActivity rebuilds the proper back stack via parseDeepLinkedScreens().
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
 
-            // NOTE: This is not the right way to pass a deep link destination screen.
-            // Ideally, we should use a proper deep link mechanism or navigation component.
-            // See https://slackhq.github.io/circuit/deep-linking-android/
-            putExtra(BUNDLE_KEY_DEEP_LINK_DESTINATION_SCREEN, WeatherAlertDetailsScreen(userAlertId))
+            putExtra(EXTRA_DEEP_LINK_ALERT_ID, userAlertId)
         }
     val pendingIntent =
         PendingIntent.getActivity(

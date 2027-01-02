@@ -43,6 +43,7 @@ import com.slack.circuit.runtime.CircuitUiState
 import com.slack.circuit.runtime.Navigator
 import com.slack.circuit.runtime.presenter.Presenter
 import com.slack.circuit.runtime.screen.Screen
+import com.slack.circuit.serialization.CircuitSerializable
 import com.slack.circuitx.effects.LaunchedImpressionEffect
 import dev.hossain.weatheralert.R
 import dev.hossain.weatheralert.datamodel.WeatherForecastService
@@ -54,9 +55,8 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
-import kotlinx.parcelize.Parcelize
 
-@Parcelize
+@CircuitSerializable(AppScope::class)
 data object AppCreditsScreen : Screen {
     data class State(
         val eventSink: (Event) -> Unit,

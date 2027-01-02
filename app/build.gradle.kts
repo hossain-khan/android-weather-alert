@@ -8,6 +8,7 @@ plugins {
     alias(libs.plugins.google.services)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.parcelize)
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.metro)
     alias(libs.plugins.kotlinter)
     alias(libs.plugins.kotlinx.kover)
@@ -229,15 +230,14 @@ dependencies {
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.room.ktx)
 
-    implementation(libs.circuit.codegen.annotations)
     implementation(libs.circuit.foundation)
     implementation(libs.circuit.overlay)
+    implementation(libs.circuit.serialization)
     implementation(libs.circuitx.android)
     implementation(libs.circuitx.effects)
     implementation(libs.circuitx.gestureNav)
     implementation(libs.circuitx.overlays)
     implementation(libs.androidx.junit.ktx)
-    ksp(libs.circuit.codegen)
 
     implementation(libs.timber)
 
@@ -297,9 +297,9 @@ dependencies {
     testImplementation(libs.androidx.ui.test.junit4)
 }
 
-ksp {
-    // Circuit-KSP for Metro
-    arg("circuit.codegen.mode", "metro")
+metro {
+    // Compiler-plugin codegen for @CircuitInject and @CircuitSerializable.
+    enableCircuitCodegen.set(true)
 }
 
 

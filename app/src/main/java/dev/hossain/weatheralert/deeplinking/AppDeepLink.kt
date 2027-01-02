@@ -1,12 +1,10 @@
 package dev.hossain.weatheralert.deeplinking
 
-import com.slack.circuit.runtime.screen.Screen
-
 /**
- * Bundle key for deep link destination [Screen].
+ * Intent extra key for the weather alert ID opened from a notification deep link.
  *
- * NOTE: Using whole screen object is not the right way to pass a deep link destination screen.
- * Ideally, we should use a proper deep link mechanism or navigation component.
+ * Passing a primitive ID instead of a serialized screen keeps notification intents decoupled
+ * from Circuit screen serialization across app updates.
  * See https://slackhq.github.io/circuit/deep-linking-android/
  */
-internal const val BUNDLE_KEY_DEEP_LINK_DESTINATION_SCREEN = "destination_screen"
+internal const val EXTRA_DEEP_LINK_ALERT_ID = "deep_link_alert_id"

@@ -13,10 +13,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
-import com.slack.circuit.backstack.rememberSaveableBackStack
 import com.slack.circuit.foundation.Circuit
 import com.slack.circuit.foundation.CircuitCompositionLocals
 import com.slack.circuit.foundation.NavigableCircuitContent
+import com.slack.circuit.foundation.navstack.rememberSaveableNavStack
 import com.slack.circuit.foundation.rememberCircuitNavigator
 import com.slack.circuit.overlay.ContentWithOverlays
 import com.slack.circuit.runtime.Navigator
@@ -83,25 +83,26 @@ class MainActivity
                     // The splash screen is still visible until the preference flow has resolved.
                     val stack = startScreens.value ?: return@WeatherAlertAppTheme
 
-                    // See https://slackhq.github.io/circuit/navigation/
-                    val backStack = rememberSaveableBackStack(stack)
-                    navigator = rememberCircuitNavigator(backStack)
-
-                    LaunchedEffect(navigator) {
-                        pendingDeepLink?.let { destination ->
-                            pendingDeepLink = null
-                            navigator.deliverDeepLink(destination)
-                        }
-                    }
-
                     // See https://slackhq.github.io/circuit/circuit-content/
+                    // CircuitCompositionLocals provides the configured CircuitSaver to the nav stack.
                     CircuitCompositionLocals(circuit) {
+                        // See https://slackhq.github.io/circuit/navigation/
+                        val navStack = rememberSaveableNavStack(stack)
+                        navigator = rememberCircuitNavigator(navStack)
+
+                        LaunchedEffect(navigator) {
+                            pendingDeepLink?.let { destination ->
+                                pendingDeepLink = null
+                                navigator.deliverDeepLink(destination)
+                            }
+                        }
+
                         // See https://slackhq.github.io/circuit/shared-elements/
                         SharedElementTransitionLayout {
                             ContentWithOverlays {
                                 NavigableCircuitContent(
                                     navigator = navigator,
-                                    backStack = backStack,
+                                    navStack = navStack,
                                     decoratorFactory =
                                         remember(navigator) {
                                             GestureNavigationDecorationFactory()

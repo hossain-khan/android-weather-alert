@@ -38,6 +38,7 @@ import com.slack.circuit.runtime.CircuitUiState
 import com.slack.circuit.runtime.Navigator
 import com.slack.circuit.runtime.presenter.Presenter
 import com.slack.circuit.runtime.screen.Screen
+import com.slack.circuit.serialization.CircuitSerializable
 import com.slack.circuitx.effects.LaunchedImpressionEffect
 import dev.hossain.weatheralert.ui.theme.WeatherAlertAppTheme
 import dev.hossain.weatheralert.ui.theme.dimensions
@@ -47,7 +48,6 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import kotlinx.coroutines.launch
-import kotlinx.parcelize.Parcelize
 import timber.log.Timber
 
 /**
@@ -57,7 +57,7 @@ import timber.log.Timber
  * file path/size, previews data in dialogs, copies the database path, and exports a WAL-safe
  * snapshot to Downloads via MediaStore.
  */
-@Parcelize
+@CircuitSerializable(AppScope::class)
 data object DatabaseInspectorScreen : Screen {
     data class State(
         val stats: DatabaseStatsUi = DatabaseStatsUi(),

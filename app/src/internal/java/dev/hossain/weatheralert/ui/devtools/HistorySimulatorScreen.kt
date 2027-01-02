@@ -43,6 +43,7 @@ import com.slack.circuit.runtime.CircuitUiState
 import com.slack.circuit.runtime.Navigator
 import com.slack.circuit.runtime.presenter.Presenter
 import com.slack.circuit.runtime.screen.Screen
+import com.slack.circuit.serialization.CircuitSerializable
 import com.slack.circuitx.effects.LaunchedImpressionEffect
 import dev.hossain.weatheralert.datamodel.WeatherAlertCategory
 import dev.hossain.weatheralert.ui.theme.WeatherAlertAppTheme
@@ -53,7 +54,6 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import kotlinx.coroutines.launch
-import kotlinx.parcelize.Parcelize
 import timber.log.Timber
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -67,7 +67,7 @@ import java.util.concurrent.TimeUnit
  * history removes all entries. Supports quick templates and a custom generator with an
  * explicit date range and count.
  */
-@Parcelize
+@CircuitSerializable(AppScope::class)
 data object HistorySimulatorScreen : Screen {
     data class State(
         val stats: HistoryStats = HistoryStats(0, 0, 0, 0, 0),

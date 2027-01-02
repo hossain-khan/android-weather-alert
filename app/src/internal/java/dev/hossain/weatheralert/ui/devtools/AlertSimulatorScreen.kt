@@ -50,6 +50,7 @@ import com.slack.circuit.runtime.CircuitUiState
 import com.slack.circuit.runtime.Navigator
 import com.slack.circuit.runtime.presenter.Presenter
 import com.slack.circuit.runtime.screen.Screen
+import com.slack.circuit.serialization.CircuitSerializable
 import com.slack.circuitx.effects.LaunchedImpressionEffect
 import dev.hossain.weatheralert.datamodel.WeatherAlertCategory
 import dev.hossain.weatheralert.ui.theme.WeatherAlertAppTheme
@@ -60,7 +61,6 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import kotlinx.coroutines.launch
-import kotlinx.parcelize.Parcelize
 import timber.log.Timber
 
 /**
@@ -69,7 +69,7 @@ import timber.log.Timber
  * Allows developers to create test weather alerts quickly without configuring them manually.
  * All test data is marked with the `[TEST]` prefix by [DevToolsRepository] for easy cleanup.
  */
-@Parcelize
+@CircuitSerializable(AppScope::class)
 data object AlertSimulatorScreen : Screen {
     data class State(
         val testAlerts: List<TestAlertItem> = emptyList(),

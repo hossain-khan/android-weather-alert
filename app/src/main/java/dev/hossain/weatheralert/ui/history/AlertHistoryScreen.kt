@@ -44,6 +44,7 @@ import com.slack.circuit.codegen.annotations.CircuitInject
 import com.slack.circuit.runtime.CircuitUiEvent
 import com.slack.circuit.runtime.CircuitUiState
 import com.slack.circuit.runtime.screen.Screen
+import com.slack.circuit.serialization.CircuitSerializable
 import dev.hossain.weatheralert.R
 import dev.hossain.weatheralert.data.iconRes
 import dev.hossain.weatheralert.datamodel.WeatherAlertCategory
@@ -53,9 +54,8 @@ import dev.hossain.weatheralert.ui.theme.dimensions
 import dev.hossain.weatheralert.util.formatTimestampToDateTime
 import dev.hossain.weatheralert.util.formatUnit
 import dev.zacsweers.metro.AppScope
-import kotlinx.parcelize.Parcelize
 
-@Parcelize
+@CircuitSerializable(AppScope::class)
 data object AlertHistoryScreen : Screen {
     data class State(
         val historyItems: List<AlertHistory>?,

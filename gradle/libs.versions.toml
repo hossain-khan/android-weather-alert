@@ -13,10 +13,10 @@ agp = "9.5.3"
 # Metro dependency injection framework
 # https://zacsweers.github.io/metro/
 # https://github.com/ZacSweers/metro/releases
-metro = "1.3.0"
+metro = "1.6.1"
 
 # https://github.com/slackhq/circuit/releases
-circuit = "0.34.0"
+circuit = "0.40.0"
 
 composeBom = "2026.06.01"
 composeMaterial3 = "1.4.0"
@@ -151,12 +151,11 @@ google-truth = { group = "com.google.truth", name = "truth", version.ref = "goog
 # https://github.com/slackhq/circuit/releases
 circuit-foundation = { group = "com.slack.circuit", name = "circuit-foundation", version.ref = "circuit" }
 circuit-overlay = { group = "com.slack.circuit", name = "circuit-overlay", version.ref = "circuit" }
+circuit-serialization = { group = "com.slack.circuit", name = "circuit-serialization", version.ref = "circuit" }
 circuitx-overlays = { group = "com.slack.circuit", name = "circuitx-overlays", version.ref = "circuit" }
 circuitx-android = { group = "com.slack.circuit", name = "circuitx-android", version.ref = "circuit" }
 circuitx-effects = { group = "com.slack.circuit", name = "circuitx-effects", version.ref = "circuit" }
 circuitx-gestureNav = { group = "com.slack.circuit", name = "circuitx-gesture-navigation", version.ref = "circuit" }
-circuit-codegen-annotations = { group = "com.slack.circuit", name = "circuit-codegen-annotations", version.ref = "circuit" }
-circuit-codegen = { group = "com.slack.circuit", name = "circuit-codegen", version.ref = "circuit" }
 
 javax-inject = { group = "javax.inject", name = "javax.inject", version = "1" }
 

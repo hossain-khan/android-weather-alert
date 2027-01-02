@@ -104,6 +104,7 @@ import com.slack.circuit.runtime.CircuitUiState
 import com.slack.circuit.runtime.Navigator
 import com.slack.circuit.runtime.presenter.Presenter
 import com.slack.circuit.runtime.screen.Screen
+import com.slack.circuit.serialization.CircuitSerializable
 import com.slack.circuitx.effects.LaunchedImpressionEffect
 import com.slack.eithernet.ApiResult
 import com.visualcrossing.api.VisualCrossingService
@@ -132,11 +133,10 @@ import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import io.tomorrow.api.TomorrowIoService
 import kotlinx.coroutines.launch
-import kotlinx.parcelize.Parcelize
 import org.openweathermap.api.OpenWeatherService
 import timber.log.Timber
 
-@Parcelize
+@CircuitSerializable(AppScope::class)
 data object AddNewWeatherAlertScreen : Screen {
     data class State(
         val selectedApiService: WeatherForecastService?,

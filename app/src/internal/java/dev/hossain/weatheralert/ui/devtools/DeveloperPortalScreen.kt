@@ -48,6 +48,7 @@ import com.slack.circuit.runtime.CircuitUiState
 import com.slack.circuit.runtime.Navigator
 import com.slack.circuit.runtime.presenter.Presenter
 import com.slack.circuit.runtime.screen.Screen
+import com.slack.circuit.serialization.CircuitSerializable
 import com.slack.circuitx.effects.LaunchedImpressionEffect
 import dev.hossain.weatheralert.BuildConfig
 import dev.hossain.weatheralert.ui.theme.WeatherAlertAppTheme
@@ -58,7 +59,6 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import kotlinx.coroutines.launch
-import kotlinx.parcelize.Parcelize
 import timber.log.Timber
 
 /**
@@ -67,7 +67,7 @@ import timber.log.Timber
  * Shows build information, test-data counts, a grouped adaptive grid of tools, and a
  * global "Clean up test data" action. Only available in internal debug builds.
  */
-@Parcelize
+@CircuitSerializable(AppScope::class)
 data object DeveloperPortalScreen : Screen {
     data class State(
         val appVersion: String = "",
