@@ -82,4 +82,18 @@ object UserPreferences {
      * Used to display when the background worker last checked weather data.
      */
     val lastWeatherCheckTimeKey = longPreferencesKey("last_weather_check_time")
+
+    /**
+     * Keys for storing the most recent background weather check failure (issue #660).
+     */
+    val lastCheckFailureTypeKey = stringPreferencesKey("last_check_failure_type")
+    val lastCheckFailureServiceKey = stringPreferencesKey("last_check_failure_service")
+    val lastCheckFailureTimestampKey = longPreferencesKey("last_check_failure_timestamp")
+    val lastCheckFailureHttpCodeKey = longPreferencesKey("last_check_failure_http_code")
+
+    /**
+     * Internal Developer Portal flag to simulate disabled notifications on the Home screen
+     * without changing system notification settings (issue #661). Only honored in debug builds.
+     */
+    val simulateNotificationsDisabledKey = booleanPreferencesKey("simulate_notifications_disabled")
 }

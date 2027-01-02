@@ -1,5 +1,12 @@
 package dev.hossain.weatheralert.ui.alertslist
 
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -51,8 +58,15 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -87,8 +101,11 @@ import com.slack.circuit.runtime.screen.Screen
 import com.slack.circuitx.effects.LaunchedImpressionEffect
 import com.slack.eithernet.ApiResult
 import com.slack.eithernet.exceptionOrNull
+import dev.hossain.weatheralert.BuildConfig
 import dev.hossain.weatheralert.R
 import dev.hossain.weatheralert.data.AlertTileData
+import dev.hossain.weatheralert.data.BackgroundCheckFailure
+import dev.hossain.weatheralert.data.BackgroundCheckFailureType
 import dev.hossain.weatheralert.data.PreferencesManager
 import dev.hossain.weatheralert.data.WeatherRepository
 import dev.hossain.weatheralert.data.iconRes
@@ -130,6 +147,8 @@ data class CurrentWeatherAlertScreen(
         val userMessage: String? = null,
         val isNetworkUnavailable: Boolean = false,
         val lastWeatherCheckTime: Long = 0L,
+        val isNotificationsDisabled: Boolean = false,
+        val lastBackgroundCheckFailure: BackgroundCheckFailure? = null,
         val eventSink: (Event) -> Unit,
     ) : CircuitUiState
 
@@ -174,6 +193,12 @@ data class CurrentWeatherAlertScreen(
         data class UndoDelete(
             val item: AlertTileData,
         ) : Event
+
+        data object OpenSettingsForFailure : Event
+
+        data object DismissFailureBanner : Event
+
+        data object NotificationsPermissionUpdated : Event
     }
 }
 
@@ -199,6 +224,13 @@ class CurrentWeatherAlertPresenter
             var userMessage by remember { mutableStateOf<String?>(null) }
             var isNetworkUnavailable by remember { mutableStateOf(false) }
             var lastWeatherCheckTime by remember { mutableStateOf(0L) }
+            var lastBackgroundCheckFailure by remember { mutableStateOf<BackgroundCheckFailure?>(null) }
+            var isNotificationsDisabledSimulated by remember { mutableStateOf(false) }
+            val context = LocalContext.current
+            val lifecycleOwner = LocalLifecycleOwner.current
+            var systemNotificationsDisabled by remember {
+                mutableStateOf(!NotificationManagerCompat.from(context).areNotificationsEnabled())
+            }
 
             LaunchedImpressionEffect {
                 analytics.logScreenView(CurrentWeatherAlertScreen::class)
@@ -282,12 +314,41 @@ class CurrentWeatherAlertPresenter
                 }
             }
 
+            LaunchedEffect(Unit) {
+                preferencesManager.lastBackgroundCheckFailure.collect { failure ->
+                    lastBackgroundCheckFailure = failure
+                }
+            }
+
+            LaunchedEffect(Unit) {
+                if (BuildConfig.DEBUG) {
+                    preferencesManager.isNotificationsDisabledSimulated.collect { simulated ->
+                        isNotificationsDisabledSimulated = simulated
+                    }
+                }
+            }
+
+            DisposableEffect(lifecycleOwner, context) {
+                val observer =
+                    LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_RESUME) {
+                            systemNotificationsDisabled = !NotificationManagerCompat.from(context).areNotificationsEnabled()
+                        }
+                    }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose {
+                    lifecycleOwner.lifecycle.removeObserver(observer)
+                }
+            }
+
             return CurrentWeatherAlertScreen.State(
                 tiles = weatherTiles,
                 recentlyDeletedAlert = recentlyDeletedAlert,
                 userMessage = userMessage,
                 isNetworkUnavailable = isNetworkUnavailable,
                 lastWeatherCheckTime = lastWeatherCheckTime,
+                isNotificationsDisabled = systemNotificationsDisabled || (BuildConfig.DEBUG && isNotificationsDisabledSimulated),
+                lastBackgroundCheckFailure = lastBackgroundCheckFailure,
             ) { event ->
                 when (event) {
                     is CurrentWeatherAlertScreen.Event.OnItemClicked -> {
@@ -344,8 +405,20 @@ class CurrentWeatherAlertPresenter
                         userMessage = null
                     }
 
-                    CurrentWeatherAlertScreen.Event.SettingsClicked -> {
+                    CurrentWeatherAlertScreen.Event.SettingsClicked,
+                    CurrentWeatherAlertScreen.Event.OpenSettingsForFailure,
+                    -> {
                         navigator.goTo(UserSettingsScreen)
+                    }
+
+                    CurrentWeatherAlertScreen.Event.DismissFailureBanner -> {
+                        scope.launch {
+                            preferencesManager.clearLastBackgroundCheckFailure()
+                        }
+                    }
+
+                    CurrentWeatherAlertScreen.Event.NotificationsPermissionUpdated -> {
+                        systemNotificationsDisabled = !NotificationManagerCompat.from(context).areNotificationsEnabled()
                     }
 
                     CurrentWeatherAlertScreen.Event.HistoryClicked -> {
@@ -494,6 +567,28 @@ fun CurrentWeatherAlerts(
                 Spacer(modifier = Modifier.height(8.dp))
             }
 
+            if (state.isNotificationsDisabled && !state.tiles.isNullOrEmpty()) {
+                NotificationsDisabledBanner(
+                    onPermissionUpdated = {
+                        state.eventSink(CurrentWeatherAlertScreen.Event.NotificationsPermissionUpdated)
+                    },
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            state.lastBackgroundCheckFailure?.let { failure ->
+                BackgroundCheckFailureBanner(
+                    failure = failure,
+                    onOpenSettings = {
+                        state.eventSink(CurrentWeatherAlertScreen.Event.OpenSettingsForFailure)
+                    },
+                    onDismiss = {
+                        state.eventSink(CurrentWeatherAlertScreen.Event.DismissFailureBanner)
+                    },
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
             if (state.tiles == null) {
                 // Show loading indicator in the middle of the screen
                 LoadingAlertsProgressUi()
@@ -569,6 +664,189 @@ fun OfflineStatusBanner(modifier: Modifier = Modifier) {
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
         )
     }
+}
+
+/**
+ * Actionable warning shown when Android notifications are disabled for this app (issue #661).
+ */
+@Composable
+fun NotificationsDisabledBanner(
+    onPermissionUpdated: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val permissionLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestPermission(),
+        ) {
+            onPermissionUpdated()
+        }
+
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = RoundedCornerShape(12.dp),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.warning_24dp),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.onErrorContainer,
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = "Notifications are turned off",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "You won't be alerted when thresholds are met.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            TextButton(
+                onClick = {
+                    val alreadyEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !alreadyEnabled) {
+                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        openAppNotificationSettings(context)
+                    }
+                },
+            ) {
+                Text(
+                    text = "Enable",
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Actionable warning shown when the latest background weather check failed (issue #660).
+ */
+@Composable
+fun BackgroundCheckFailureBanner(
+    failure: BackgroundCheckFailure,
+    onOpenSettings: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isAuthOrQuota = failure.type == BackgroundCheckFailureType.AUTH_OR_QUOTA
+    val containerColor =
+        if (isAuthOrQuota) {
+            MaterialTheme.colorScheme.errorContainer
+        } else {
+            MaterialTheme.colorScheme.tertiaryContainer
+        }
+    val contentColor =
+        if (isAuthOrQuota) {
+            MaterialTheme.colorScheme.onErrorContainer
+        } else {
+            MaterialTheme.colorScheme.onTertiaryContainer
+        }
+    val title =
+        when (failure.type) {
+            BackgroundCheckFailureType.AUTH_OR_QUOTA -> {
+                if (failure.serviceName.isNotBlank()) {
+                    "API key issue with ${failure.serviceName}"
+                } else {
+                    "Weather API key issue"
+                }
+            }
+
+            BackgroundCheckFailureType.API_ERROR -> {
+                "Weather check failed"
+            }
+
+            BackgroundCheckFailureType.NETWORK_OR_UNKNOWN -> {
+                "Couldn't check weather"
+            }
+        }
+    val description =
+        when (failure.type) {
+            BackgroundCheckFailureType.AUTH_OR_QUOTA -> {
+                val codeSuffix = failure.httpCode?.let { " (HTTP $it)" }.orEmpty()
+                "Recent background checks failed$codeSuffix. Switch provider or add your own API key."
+            }
+
+            BackgroundCheckFailureType.API_ERROR -> {
+                "The weather provider returned an unexpected error during the last background check."
+            }
+
+            BackgroundCheckFailureType.NETWORK_OR_UNKNOWN -> {
+                "The last background check couldn't reach ${failure.serviceName.ifBlank { "the weather provider" }}."
+            }
+        }
+
+    Surface(
+        color = containerColor,
+        contentColor = contentColor,
+        shape = RoundedCornerShape(12.dp),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.warning_24dp),
+                    contentDescription = null,
+                    modifier = Modifier.padding(top = 2.dp).size(20.dp),
+                    tint = contentColor,
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = description,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text("Dismiss", color = contentColor)
+                }
+                TextButton(onClick = onOpenSettings) {
+                    Text("Settings", color = contentColor, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+private fun openAppNotificationSettings(context: Context) {
+    val intent =
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    context.startActivity(intent)
 }
 
 @Composable

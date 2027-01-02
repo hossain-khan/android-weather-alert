@@ -287,4 +287,97 @@ class PreferencesManager
                 .map { preferences: Preferences ->
                     preferences[UserPreferences.lastWeatherCheckTimeKey] ?: 0L
                 }
+
+        /**
+         * Persists details about the most recent background weather check failure so the Home
+         * screen can warn the user instead of failing silently (issue #660).
+         */
+        suspend fun saveLastBackgroundCheckFailure(failure: BackgroundCheckFailure) {
+            dataStore.edit { preferences: MutablePreferences ->
+                preferences[UserPreferences.lastCheckFailureTypeKey] = failure.type.name
+                preferences[UserPreferences.lastCheckFailureServiceKey] = failure.serviceName
+                preferences[UserPreferences.lastCheckFailureTimestampKey] = failure.timestampMillis
+                val code = failure.httpCode
+                if (code != null) {
+                    preferences[UserPreferences.lastCheckFailureHttpCodeKey] = code.toLong()
+                } else {
+                    preferences.remove(UserPreferences.lastCheckFailureHttpCodeKey)
+                }
+            }
+        }
+
+        /**
+         * Clears the stored background check failure (called on success or user dismissal).
+         */
+        suspend fun clearLastBackgroundCheckFailure() {
+            dataStore.edit { preferences: MutablePreferences ->
+                preferences.remove(UserPreferences.lastCheckFailureTypeKey)
+                preferences.remove(UserPreferences.lastCheckFailureServiceKey)
+                preferences.remove(UserPreferences.lastCheckFailureTimestampKey)
+                preferences.remove(UserPreferences.lastCheckFailureHttpCodeKey)
+            }
+        }
+
+        /**
+         * Emits the most recent background weather check failure, or `null` if none is active.
+         */
+        val lastBackgroundCheckFailure: Flow<BackgroundCheckFailure?> =
+            safeDataStoreData
+                .map { preferences: Preferences ->
+                    val typeName = preferences[UserPreferences.lastCheckFailureTypeKey] ?: return@map null
+                    val type =
+                        runCatching { BackgroundCheckFailureType.valueOf(typeName) }
+                            .getOrNull() ?: return@map null
+                    val serviceName = preferences[UserPreferences.lastCheckFailureServiceKey] ?: ""
+                    val timestampMillis = preferences[UserPreferences.lastCheckFailureTimestampKey] ?: 0L
+                    val httpCode = preferences[UserPreferences.lastCheckFailureHttpCodeKey]?.toInt()
+                    BackgroundCheckFailure(
+                        type = type,
+                        serviceName = serviceName,
+                        timestampMillis = timestampMillis,
+                        httpCode = httpCode,
+                    )
+                }
+
+        /**
+         * Developer Portal simulation flag for disabled notifications (only honored in debug builds).
+         */
+        val isNotificationsDisabledSimulated: Flow<Boolean> =
+            safeDataStoreData
+                .map { preferences: Preferences ->
+                    preferences[UserPreferences.simulateNotificationsDisabledKey] ?: false
+                }
+
+        /**
+         * Sets the Developer Portal simulation flag for disabled notifications.
+         */
+        suspend fun setSimulateNotificationsDisabled(simulated: Boolean) {
+            dataStore.edit { preferences: MutablePreferences ->
+                preferences[UserPreferences.simulateNotificationsDisabledKey] = simulated
+            }
+        }
     }
+
+/**
+ * Category of failure recorded by [dev.hossain.weatheralert.work.WeatherCheckWorker].
+ */
+enum class BackgroundCheckFailureType {
+    /** Invalid/missing API key or exhausted quota (HTTP 401/403/429 depending on provider). */
+    AUTH_OR_QUOTA,
+
+    /** Other non-retryable API/payload failure. */
+    API_ERROR,
+
+    /** Transient network, timeout, HTTP 5xx, or unexpected failure. */
+    NETWORK_OR_UNKNOWN,
+}
+
+/**
+ * Details of the latest background weather check failure surfaced on the Home screen.
+ */
+data class BackgroundCheckFailure(
+    val type: BackgroundCheckFailureType,
+    val serviceName: String,
+    val timestampMillis: Long,
+    val httpCode: Int? = null,
+)
