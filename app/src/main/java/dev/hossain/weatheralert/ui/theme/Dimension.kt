@@ -5,7 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.window.core.layout.WindowWidthSizeClass
+import androidx.window.core.layout.WindowSizeClass
 
 // For background, see:
 // - https://github.com/hossain-khan/android-weather-alert/issues/126
@@ -44,34 +44,14 @@ val MaterialTheme.dimensions: Dimensions
     get() = LocalDimensions.current
 
 /**
- * Extension function to get Dimensions based on the WindowWidthSizeClass.
+ * Extension function to get [Dimensions] based on [WindowSizeClass] width breakpoints.
  *
- * @receiver WindowWidthSizeClass The current window size class.
+ * @receiver WindowSizeClass The current window size class.
  * @return Dimensions The corresponding Dimensions instance.
  */
-internal fun WindowWidthSizeClass.dimensions(): Dimensions =
-    when (this) {
-        WindowWidthSizeClass.COMPACT -> {
-            Dimensions(
-                smallPadding = 8.dp,
-                mediumPadding = 16.dp,
-                largePadding = 24.dp,
-                horizontalScreenPadding = 16.dp,
-                verticalScreenPadding = 16.dp,
-            )
-        }
-
-        WindowWidthSizeClass.MEDIUM -> {
-            Dimensions(
-                smallPadding = 16.dp,
-                mediumPadding = 24.dp,
-                largePadding = 32.dp,
-                horizontalScreenPadding = 48.dp,
-                verticalScreenPadding = 24.dp,
-            )
-        }
-
-        WindowWidthSizeClass.EXPANDED -> {
+internal fun WindowSizeClass.dimensions(): Dimensions =
+    when {
+        isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND) -> {
             Dimensions(
                 smallPadding = 24.dp,
                 mediumPadding = 32.dp,
@@ -81,11 +61,21 @@ internal fun WindowWidthSizeClass.dimensions(): Dimensions =
             )
         }
 
-        else -> {
+        isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND) -> {
             Dimensions(
                 smallPadding = 16.dp,
                 mediumPadding = 24.dp,
                 largePadding = 32.dp,
+                horizontalScreenPadding = 48.dp,
+                verticalScreenPadding = 24.dp,
+            )
+        }
+
+        else -> {
+            Dimensions(
+                smallPadding = 8.dp,
+                mediumPadding = 16.dp,
+                largePadding = 24.dp,
                 horizontalScreenPadding = 16.dp,
                 verticalScreenPadding = 16.dp,
             )

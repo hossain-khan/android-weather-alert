@@ -79,7 +79,7 @@ class MainActivity
 
             setContent {
                 val windowSizeClass = currentWindowAdaptiveInfo().windowSizeClass
-                WeatherAlertAppTheme(dimensions = windowSizeClass.windowWidthSizeClass.dimensions()) {
+                WeatherAlertAppTheme(dimensions = windowSizeClass.dimensions()) {
                     // The splash screen is still visible until the preference flow has resolved.
                     val stack = startScreens.value ?: return@WeatherAlertAppTheme
 
