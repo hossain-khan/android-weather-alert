@@ -16,6 +16,12 @@
 * Update libraries and dependencies to latest available versions
 * Minor bug fixes and stability improvements
 
+## Weather Alert v2.24.1
+
+### What's new
+* Improved keyboard (IME) handling on text-input screens (**Configure Alerts**, **Your API Key**, **Compare Providers**, and **Alert Details** notes) with edge-to-edge `adjustResize` support.
+* Migrated responsive screen spacing and alert swipe-to-dismiss to modern `WindowSizeClass` and Material 3 APIs, resolving all remaining release build deprecation warnings.
+
 ## Weather Alert v2.24
 
 ### What's new
