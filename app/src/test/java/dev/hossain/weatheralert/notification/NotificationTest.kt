@@ -4,13 +4,10 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import androidx.core.os.BundleCompat
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.slack.circuit.runtime.screen.Screen
 import dev.hossain.weatheralert.datamodel.WeatherAlertCategory
-import dev.hossain.weatheralert.deeplinking.BUNDLE_KEY_DEEP_LINK_DESTINATION_SCREEN
-import dev.hossain.weatheralert.ui.details.WeatherAlertDetailsScreen
+import dev.hossain.weatheralert.deeplinking.EXTRA_DEEP_LINK_ALERT_ID
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -76,19 +73,9 @@ class NotificationTest {
         val shadowPendingIntent = shadowOf(pendingIntent)
         val intent = shadowPendingIntent.savedIntent
 
-        // Verify deep link destination screen is included
-        val extras = intent.extras
-        assertThat(extras).isNotNull()
-
-        val destinationScreen: Screen? =
-            BundleCompat.getParcelable(
-                extras!!,
-                BUNDLE_KEY_DEEP_LINK_DESTINATION_SCREEN,
-                Screen::class.java,
-            )
-        assertThat(destinationScreen).isNotNull()
-        assertThat(destinationScreen).isInstanceOf(WeatherAlertDetailsScreen::class.java)
-        assertThat((destinationScreen as WeatherAlertDetailsScreen).alertId).isEqualTo(userAlertId)
+        // Verify deep link alert ID is included
+        assertThat(intent.hasExtra(EXTRA_DEEP_LINK_ALERT_ID)).isTrue()
+        assertThat(intent.getLongExtra(EXTRA_DEEP_LINK_ALERT_ID, -1L)).isEqualTo(userAlertId)
     }
 
     @Test

@@ -36,6 +36,7 @@ import com.slack.circuit.runtime.CircuitUiState
 import com.slack.circuit.runtime.Navigator
 import com.slack.circuit.runtime.presenter.Presenter
 import com.slack.circuit.runtime.screen.Screen
+import com.slack.circuit.serialization.CircuitSerializable
 import com.slack.circuitx.effects.LaunchedImpressionEffect
 import dev.hossain.weatheralert.data.PreferencesManager
 import dev.hossain.weatheralert.ui.theme.WeatherAlertAppTheme
@@ -51,7 +52,6 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import kotlinx.coroutines.launch
-import kotlinx.parcelize.Parcelize
 import timber.log.Timber
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -65,7 +65,7 @@ import java.util.concurrent.TimeUnit
  * (no main-thread polling), lets developers trigger/reschedule/cancel work, and shows
  * worker state, attempts, tags, stop reason, and schedule details.
  */
-@Parcelize
+@CircuitSerializable(AppScope::class)
 data object WorkerTesterScreen : Screen {
     data class State(
         val updateIntervalHours: Long = DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS,

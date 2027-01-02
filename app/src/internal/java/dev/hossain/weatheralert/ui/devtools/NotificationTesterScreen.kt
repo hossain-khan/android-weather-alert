@@ -59,6 +59,7 @@ import com.slack.circuit.runtime.CircuitUiState
 import com.slack.circuit.runtime.Navigator
 import com.slack.circuit.runtime.presenter.Presenter
 import com.slack.circuit.runtime.screen.Screen
+import com.slack.circuit.serialization.CircuitSerializable
 import com.slack.circuitx.effects.LaunchedImpressionEffect
 import dev.hossain.weatheralert.datamodel.WeatherAlertCategory
 import dev.hossain.weatheralert.notification.NOTIFICATION_CHANNEL_ID
@@ -76,7 +77,6 @@ import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.parcelize.Parcelize
 import timber.log.Timber
 
 /**
@@ -85,7 +85,7 @@ import timber.log.Timber
  * Shows notification permission/channel diagnostics, posts test notifications bound to an
  * existing alert, and verifies snooze actions by checking the resulting database state.
  */
-@Parcelize
+@CircuitSerializable(AppScope::class)
 data object NotificationTesterScreen : Screen {
     data class State(
         val diagnostics: NotificationDiagnostics = NotificationDiagnostics(),

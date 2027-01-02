@@ -364,7 +364,7 @@ The repository includes [JetBrains Junie](https://github.com/JetBrains/junie-git
 
 ### Circuit Presenter Example
 ```kotlin
-@Parcelize
+@CircuitSerializable(AppScope::class)
 data object AboutAppScreen : Screen {
     data class State(
         val appVersion: String,
@@ -473,7 +473,8 @@ fun AboutAppScreen(
 ```
 
 ### Circuit Pattern Key Points
-- **Screen Definition**: Use `@Parcelize data object` for simple screens that extend `Screen`
+- **Screen Definition**: Use `@CircuitSerializable(AppScope::class) data object` (or `data class`) for screens extending `Screen` so `SerializableCircuitSaver` persists navigation state without `Parcelable`
+- **Codegen**: Circuit `@CircuitInject` and `@CircuitSerializable` codegen runs through Metro's compiler plugin (`metro { enableCircuitCodegen.set(true) }`), not KSP
 - **State**: Define state as a data class implementing `CircuitUiState` with an `eventSink`
 - **Events**: Use sealed class hierarchy extending `CircuitUiEvent` for all user interactions
 - **Presenter**: Use `@Inject` constructor with `@Assisted` for dependencies that vary per screen instance

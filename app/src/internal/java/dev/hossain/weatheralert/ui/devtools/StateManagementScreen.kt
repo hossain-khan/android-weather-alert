@@ -45,6 +45,7 @@ import com.slack.circuit.runtime.CircuitUiState
 import com.slack.circuit.runtime.Navigator
 import com.slack.circuit.runtime.presenter.Presenter
 import com.slack.circuit.runtime.screen.Screen
+import com.slack.circuit.serialization.CircuitSerializable
 import com.slack.circuitx.effects.LaunchedImpressionEffect
 import dev.hossain.weatheralert.data.BackgroundCheckFailure
 import dev.hossain.weatheralert.data.BackgroundCheckFailureType
@@ -60,13 +61,12 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import kotlinx.coroutines.launch
-import kotlinx.parcelize.Parcelize
 import timber.log.Timber
 
 /**
  * Developer tool for viewing and editing app preferences, API keys, and cached data.
  */
-@Parcelize
+@CircuitSerializable(AppScope::class)
 data object StateManagementScreen : Screen {
     data class State(
         val selectedService: WeatherForecastService = WeatherForecastService.WEATHER_API,

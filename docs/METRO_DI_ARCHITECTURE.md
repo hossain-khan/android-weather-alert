@@ -65,29 +65,28 @@ Each service module follows this pattern:
 
 ```kotlin
 @ContributesTo(AppScope::class)
-interface ServiceNameModule {
-    companion object {
-        // Test backdoor for mock server URLs
-        var serviceBaseUrl: HttpUrl = "https://api.service.com/".toHttpUrl()
+@BindingContainer
+object ServiceNameModule {
+    // Test backdoor for mock server URLs
+    var serviceBaseUrl: HttpUrl = "https://api.service.com/".toHttpUrl()
 
-        @Provides
-        @SingleIn(AppScope::class)
-        @Named("ServiceName")
-        fun provideServiceRetrofit(okHttpClient: OkHttpClient): Retrofit =
-            Retrofit.Builder()
-                .baseUrl(serviceBaseUrl)
-                .addConverterFactory(ApiResultConverterFactory)
-                .addCallAdapterFactory(ApiResultCallAdapterFactory)
-                .addConverterFactory(MoshiConverterFactory.create())
-                .client(okHttpClient)
-                .build()
+    @Provides
+    @SingleIn(AppScope::class)
+    @Named("ServiceName")
+    fun provideServiceRetrofit(okHttpClient: OkHttpClient): Retrofit =
+        Retrofit.Builder()
+            .baseUrl(serviceBaseUrl)
+            .addConverterFactory(ApiResultConverterFactory)
+            .addCallAdapterFactory(ApiResultCallAdapterFactory)
+            .addConverterFactory(MoshiConverterFactory.create())
+            .client(okHttpClient)
+            .build()
 
-        @Provides
-        @SingleIn(AppScope::class)
-        fun provideService(
-            @Named("ServiceName") retrofit: Retrofit
-        ): ServiceName = retrofit.create(ServiceName::class.java)
-    }
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideService(
+        @Named("ServiceName") retrofit: Retrofit
+    ): ServiceName = retrofit.create(ServiceName::class.java)
 }
 ```
 

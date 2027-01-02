@@ -47,6 +47,7 @@ import com.slack.circuit.runtime.CircuitUiState
 import com.slack.circuit.runtime.Navigator
 import com.slack.circuit.runtime.presenter.Presenter
 import com.slack.circuit.runtime.screen.Screen
+import com.slack.circuit.serialization.CircuitSerializable
 import com.slack.circuitx.effects.LaunchedImpressionEffect
 import dev.hossain.weatheralert.BuildConfig
 import dev.hossain.weatheralert.R
@@ -57,7 +58,6 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
-import kotlinx.parcelize.Parcelize
 
 /**
  * Developer Portal is only available in internal debug builds.
@@ -67,7 +67,7 @@ import kotlinx.parcelize.Parcelize
 private val isDeveloperPortalAvailable: Boolean
     get() = BuildConfig.DEBUG && BuildConfig.FLAVOR == "internal"
 
-@Parcelize
+@CircuitSerializable(AppScope::class)
 data object AboutAppScreen : Screen {
     data class State(
         val appVersion: String,

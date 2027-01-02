@@ -65,6 +65,7 @@ import com.slack.circuit.runtime.CircuitUiState
 import com.slack.circuit.runtime.Navigator
 import com.slack.circuit.runtime.presenter.Presenter
 import com.slack.circuit.runtime.screen.Screen
+import com.slack.circuit.serialization.CircuitSerializable
 import com.slack.circuitx.effects.LaunchedImpressionEffect
 import com.slack.eithernet.ApiResult
 import dev.hossain.weatheralert.data.PreferencesManager
@@ -94,7 +95,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
-import kotlinx.parcelize.Parcelize
 import timber.log.Timber
 
 /**
@@ -104,7 +104,7 @@ import timber.log.Timber
  * immediately. Otherwise (e.g. from User Settings), the user can pick a saved alert city or
  * search for any city.
  */
-@Parcelize
+@CircuitSerializable(AppScope::class)
 data class CompareProvidersScreen(
     val cityId: Long? = null,
     val cityName: String? = null,

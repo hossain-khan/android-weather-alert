@@ -10,7 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import dev.hossain.weatheralert.data.PreferencesManager
 import dev.hossain.weatheralert.data.UserPreferences
-import dev.hossain.weatheralert.deeplinking.BUNDLE_KEY_DEEP_LINK_DESTINATION_SCREEN
+import dev.hossain.weatheralert.deeplinking.EXTRA_DEEP_LINK_ALERT_ID
 import dev.hossain.weatheralert.deeplinking.buildDeepLinkedScreens
 import dev.hossain.weatheralert.deeplinking.deepLinkDestination
 import dev.hossain.weatheralert.deeplinking.resolveStartScreens
@@ -126,6 +126,6 @@ class MainActivityDeepLinkTest {
 
     private fun deepLinkIntent(alertId: Long): Intent =
         Intent(context, MainActivity::class.java).apply {
-            putExtra(BUNDLE_KEY_DEEP_LINK_DESTINATION_SCREEN, WeatherAlertDetailsScreen(alertId))
+            putExtra(EXTRA_DEEP_LINK_ALERT_ID, alertId)
         }
 }

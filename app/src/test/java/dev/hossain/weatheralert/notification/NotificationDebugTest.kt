@@ -3,11 +3,9 @@ package dev.hossain.weatheralert.notification
 import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
-import androidx.core.os.BundleCompat
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import dev.hossain.weatheralert.deeplinking.BUNDLE_KEY_DEEP_LINK_DESTINATION_SCREEN
-import dev.hossain.weatheralert.ui.details.WeatherAlertDetailsScreen
+import dev.hossain.weatheralert.deeplinking.EXTRA_DEEP_LINK_ALERT_ID
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -35,14 +33,9 @@ class NotificationDebugTest {
         val notification = notifications.single()
         assertThat(notification.extras.getString("android.title")).contains("Toronto")
         val shadowPendingIntent = shadowOf(notification.contentIntent)
-        val extras = shadowPendingIntent.savedIntent.extras!!
-        val destination =
-            BundleCompat.getParcelable(
-                extras,
-                BUNDLE_KEY_DEEP_LINK_DESTINATION_SCREEN,
-                WeatherAlertDetailsScreen::class.java,
-            )
-        assertThat(destination).isEqualTo(WeatherAlertDetailsScreen(1L))
+        val intent = shadowPendingIntent.savedIntent
+        assertThat(intent.hasExtra(EXTRA_DEEP_LINK_ALERT_ID)).isTrue()
+        assertThat(intent.getLongExtra(EXTRA_DEEP_LINK_ALERT_ID, -1L)).isEqualTo(1L)
     }
 
     @Test

@@ -1,26 +1,25 @@
 package dev.hossain.weatheralert.deeplinking
 
 import android.content.Intent
-import androidx.core.os.BundleCompat
 import com.slack.circuit.runtime.Navigator
 import com.slack.circuit.runtime.screen.Screen
 import dev.hossain.weatheralert.data.PreferencesManager
 import dev.hossain.weatheralert.ui.alertslist.CurrentWeatherAlertScreen
+import dev.hossain.weatheralert.ui.details.WeatherAlertDetailsScreen
 import dev.hossain.weatheralert.ui.onboarding.OnboardingScreen
 import kotlinx.coroutines.flow.first
 import timber.log.Timber
+
+private const val NO_ALERT_ID = -1L
 
 /**
  * Destination screen carried by a notification deep link, or null when the intent is not a deep
  * link.
  */
 internal fun deepLinkDestination(intent: Intent): Screen? {
-    val bundle = intent.extras ?: return null
-    return BundleCompat.getParcelable(
-        bundle,
-        BUNDLE_KEY_DEEP_LINK_DESTINATION_SCREEN,
-        Screen::class.java,
-    )
+    if (!intent.hasExtra(EXTRA_DEEP_LINK_ALERT_ID)) return null
+    val alertId = intent.getLongExtra(EXTRA_DEEP_LINK_ALERT_ID, NO_ALERT_ID)
+    return if (alertId != NO_ALERT_ID) WeatherAlertDetailsScreen(alertId) else null
 }
 
 /**
