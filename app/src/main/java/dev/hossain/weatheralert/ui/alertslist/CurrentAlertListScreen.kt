@@ -928,29 +928,27 @@ fun AlertTileItem(
 ) {
     val context = LocalContext.current
     val currentItem by rememberUpdatedState(alertTileData)
+    val currentEventSink by rememberUpdatedState(eventSink)
     val dismissState =
         rememberSwipeToDismissBoxState(
-            confirmValueChange = {
-                when (it) {
-                    SwipeToDismissBoxValue.EndToStart -> {
-                        eventSink(CurrentWeatherAlertScreen.Event.AlertRemoved(currentItem))
-                    }
-
-                    SwipeToDismissBoxValue.StartToEnd,
-                    SwipeToDismissBoxValue.Settled,
-                    -> {
-                        return@rememberSwipeToDismissBoxState false
-                    }
-                }
-                return@rememberSwipeToDismissBoxState true
-            },
             // Increased threshold from 50% to 75% to reduce accidental dismissals during scrolling
             positionalThreshold = { it * .75f },
         )
+    // Remember the callback so SwipeToDismissBox's internal LaunchedEffect doesn't restart on
+    // unrelated recompositions while the item is settling into EndToStart.
+    val onDismiss: (SwipeToDismissBoxValue) -> Unit =
+        remember {
+            { value ->
+                if (value == SwipeToDismissBoxValue.EndToStart) {
+                    currentEventSink(CurrentWeatherAlertScreen.Event.AlertRemoved(currentItem))
+                }
+            }
+        }
     SwipeToDismissBox(
         state = dismissState,
         modifier = modifier,
         enableDismissFromStartToEnd = false, // Only allow right-to-left swipe to reduce conflicts with scrolling
+        onDismiss = onDismiss,
         backgroundContent = { DismissBackground(dismissState) },
         content = {
             val cardElevation: Dp =
